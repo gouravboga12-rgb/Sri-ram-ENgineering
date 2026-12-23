@@ -1,0 +1,72 @@
+[
+  {
+    "id": "pur-1",
+    "billNo": "PUR-000186",
+    "date": "2026-12-22",
+    "time": "02:30 PM",
+    "supplierId": "sup-1",
+    "supplierName": "Nesa Pumps",
+    "items": [
+      { "itemId": "item-1", "name": "NESA 5HP Submersible Pump", "qty": 4, "rate": 16500, "total": 66000 },
+      { "itemId": "item-6", "name": "Submersible Flat Cable 4mm (90m)", "qty": 2, "rate": 4500, "total": 9000 }
+    ],
+    "total": 75000,
+    "advanceAdjusted": 0,
+    "paidAmount": 75000,
+    "balance": 0,
+    "status": "Paid"
+  },
+  {
+    "id": "pur-2",
+    "billNo": "PUR-000185",
+    "date": "2026-12-21",
+    "time": "11:15 AM",
+    "supplierId": "sup-2",
+    "supplierName": "Melgo Industries",
+    "items": [
+      { "itemId": "item-3", "name": "Melgo Auto Control Panel", "qty": 15, "rate": 2800, "total": 42000 },
+      { "itemId": "item-5", "name": "GI Pipe 1.5\" Heavy", "qty": 40, "rate": 1150, "total": 46000 },
+      { "itemId": "item-8", "name": "Brass Non-Return Valve 2\"", "qty": 20, "rate": 650, "total": 13000 },
+      { "itemId": "item-7", "name": "GI Fittings & Elbow Set", "qty": 59, "rate": 322, "total": 19000 }
+    ],
+    "total": 120000,
+    "advanceAdjusted": 5000,
+    "paidAmount": 75000,
+    "balance": 40000,
+    "status": "Partial"
+  },
+  {
+    "id": "pur-3",
+    "billNo": "PUR-000184",
+    "date": "2026-12-20",
+    "time": "04:20 PM",
+    "supplierId": "sup-3",
+    "supplierName": "Sudhakar Pipes",
+    "items": [
+      { "itemId": "item-4", "name": "Sudhakar PVC Pipe 2\" (6m)", "qty": 80, "rate": 520, "total": 41600 },
+      { "itemId": "item-7", "name": "GI Fittings & Elbow Set", "qty": 20, "rate": 345, "total": 6900 }
+    ],
+    "total": 48500,
+    "advanceAdjusted": 0,
+    "paidAmount": 0,
+    "balance": 48500,
+    "status": "Pending"
+  },
+  {
+    "id": "pur-4",
+    "billNo": "PUR-000183",
+    "date": "2026-12-19",
+    "time": "10:00 AM",
+    "supplierId": "sup-4",
+    "supplierName": "Lubi Pumps",
+    "items": [
+      { "itemId": "item-2", "name": "Lubi 3HP Monoblock Pump", "qty": 4, "rate": 12000, "total": 48000 },
+      { "itemId": "item-6", "name": "Submersible Flat Cable 4mm (90m)", "qty": 2, "rate": 4000, "total": 8000 }
+    ],
+    "total": 56000,
+    "advanceAdjusted": 0,
+    "paidAmount": 56000,
+    "balance": 0,
+    "status": "Paid"
+  }
+]

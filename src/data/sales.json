@@ -1,0 +1,89 @@
+[
+  {
+    "id": "sale-1",
+    "invoiceNo": "INV-000321",
+    "date": "2026-12-22",
+    "time": "11:20 AM",
+    "customerId": "cust-1",
+    "customerName": "Raju Motors",
+    "items": [
+      { "itemId": "item-5", "name": "GI Pipe 1.5\" Heavy", "qty": 14, "rate": 1450, "total": 20300 },
+      { "itemId": "item-7", "name": "GI Fittings & Elbow Set", "qty": 10, "rate": 470, "total": 4700 }
+    ],
+    "total": 25000,
+    "advanceAdjusted": 0,
+    "paidAmount": 25000,
+    "balance": 0,
+    "status": "Paid"
+  },
+  {
+    "id": "sale-2",
+    "invoiceNo": "INV-000320",
+    "date": "2026-12-21",
+    "time": "04:15 PM",
+    "customerId": "cust-2",
+    "customerName": "Sri Lakshmi Agro",
+    "items": [
+      { "itemId": "item-1", "name": "NESA 5HP Submersible Pump", "qty": 1, "rate": 19500, "total": 19500 },
+      { "itemId": "item-6", "name": "Submersible Flat Cable 4mm (90m)", "qty": 2, "rate": 4600, "total": 9200 },
+      { "itemId": "item-3", "name": "Melgo Auto Control Panel", "qty": 1, "rate": 3300, "total": 3300 }
+    ],
+    "total": 32000,
+    "advanceAdjusted": 5000,
+    "paidAmount": 17000,
+    "balance": 10000,
+    "status": "Partial"
+  },
+  {
+    "id": "sale-3",
+    "invoiceNo": "INV-000319",
+    "date": "2026-12-21",
+    "time": "10:30 AM",
+    "customerId": "cust-3",
+    "customerName": "Anjum Traders",
+    "items": [
+      { "itemId": "item-4", "name": "Sudhakar PVC Pipe 2\" (6m)", "qty": 20, "rate": 680, "total": 13600 },
+      { "itemId": "item-8", "name": "Brass Non-Return Valve 2\"", "qty": 4, "rate": 850, "total": 3400 },
+      { "itemId": "item-7", "name": "GI Fittings & Elbow Set", "qty": 3, "rate": 500, "total": 1500 }
+    ],
+    "total": 18500,
+    "advanceAdjusted": 0,
+    "paidAmount": 0,
+    "balance": 18500,
+    "status": "Pending"
+  },
+  {
+    "id": "sale-4",
+    "invoiceNo": "INV-000318",
+    "date": "2026-12-20",
+    "time": "03:45 PM",
+    "customerId": "cust-4",
+    "customerName": "Green Fields",
+    "items": [
+      { "itemId": "item-2", "name": "Lubi 3HP Monoblock Pump", "qty": 3, "rate": 14800, "total": 44400 },
+      { "itemId": "item-3", "name": "Melgo Auto Control Panel", "qty": 1, "rate": 3600, "total": 3600 }
+    ],
+    "total": 48000,
+    "advanceAdjusted": 0,
+    "paidAmount": 48000,
+    "balance": 0,
+    "status": "Paid"
+  },
+  {
+    "id": "sale-5",
+    "invoiceNo": "INV-000317",
+    "date": "2026-12-18",
+    "time": "01:10 PM",
+    "customerId": "cust-5",
+    "customerName": "Venkateshwara Borewells",
+    "items": [
+      { "itemId": "item-1", "name": "NESA 5HP Submersible Pump", "qty": 2, "rate": 19500, "total": 39000 },
+      { "itemId": "item-4", "name": "Sudhakar PVC Pipe 2\" (6m)", "qty": 15, "rate": 680, "total": 10200 }
+    ],
+    "total": 49200,
+    "advanceAdjusted": 0,
+    "paidAmount": 35000,
+    "balance": 14200,
+    "status": "Partial"
+  }
+]

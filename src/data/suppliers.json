@@ -1,0 +1,38 @@
+[
+  {
+    "id": "sup-1",
+    "code": "SUP-001",
+    "name": "Nesa Pumps",
+    "phone": "9849099881",
+    "address": "Industrial Estate, Hyderabad",
+    "advancePaid": 10000,
+    "notes": "NESA Submersible Pumps authorized distributor"
+  },
+  {
+    "id": "sup-2",
+    "code": "SUP-002",
+    "name": "Melgo Industries",
+    "phone": "9440288772",
+    "address": "Balanagar, Hyderabad",
+    "advancePaid": 5000,
+    "notes": "MELGO motors & starters"
+  },
+  {
+    "id": "sup-3",
+    "code": "SUP-003",
+    "name": "Sudhakar Pipes",
+    "phone": "9848177663",
+    "address": "Suryapet Road, Nalgonda",
+    "advancePaid": 0,
+    "notes": "Sudhakar PVC & HDPE pipes and fittings"
+  },
+  {
+    "id": "sup-4",
+    "code": "SUP-004",
+    "name": "Lubi Pumps",
+    "phone": "9989066554",
+    "address": "Ranigunj, Secunderabad",
+    "advancePaid": 5000,
+    "notes": "Lubi submersible & monoblock pumps"
+  }
+]

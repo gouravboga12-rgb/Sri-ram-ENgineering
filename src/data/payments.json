@@ -1,0 +1,67 @@
+[
+  {
+    "id": "pay-1",
+    "date": "2026-12-22",
+    "time": "11:25 AM",
+    "partyType": "Customer",
+    "partyId": "cust-1",
+    "partyName": "Raju Motors",
+    "type": "Bill Payment",
+    "refBillNo": "INV-000321",
+    "amount": 25000,
+    "mode": "UPI / PhonePe",
+    "notes": "Full bill settlement"
+  },
+  {
+    "id": "pay-2",
+    "date": "2026-12-21",
+    "time": "04:20 PM",
+    "partyType": "Customer",
+    "partyId": "cust-2",
+    "partyName": "Sri Lakshmi Agro",
+    "type": "Bill Payment",
+    "refBillNo": "INV-000320",
+    "amount": 17000,
+    "mode": "Bank Transfer",
+    "notes": "Part payment + ₹5,000 advance adjusted"
+  },
+  {
+    "id": "pay-3",
+    "date": "2026-12-20",
+    "time": "09:30 AM",
+    "partyType": "Customer",
+    "partyId": "cust-4",
+    "partyName": "Green Fields",
+    "type": "Advance",
+    "refBillNo": "-",
+    "amount": 7000,
+    "mode": "Cash",
+    "notes": "Advance for upcoming drip order"
+  },
+  {
+    "id": "pay-4",
+    "date": "2026-12-22",
+    "time": "02:35 PM",
+    "partyType": "Supplier",
+    "partyId": "sup-1",
+    "partyName": "Nesa Pumps",
+    "type": "Bill Payment",
+    "refBillNo": "PUR-000186",
+    "amount": 75000,
+    "mode": "NEFT / RTGS",
+    "notes": "Settled purchase bill"
+  },
+  {
+    "id": "pay-5",
+    "date": "2026-12-19",
+    "time": "05:00 PM",
+    "partyType": "Supplier",
+    "partyId": "sup-1",
+    "partyName": "Nesa Pumps",
+    "type": "Advance",
+    "refBillNo": "-",
+    "amount": 10000,
+    "mode": "UPI / PhonePe",
+    "notes": "Booking advance for 5HP pump lot"
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "cust-1",
+    "code": "CUST-001",
+    "name": "Raju Motors",
+    "phone": "9848011223",
+    "address": "Haliya Main Road, Nalgonda",
+    "advanceBalance": 5000,
+    "notes": "Regular motor & pipe buyer"
+  },
+  {
+    "id": "cust-2",
+    "code": "CUST-002",
+    "name": "Sri Lakshmi Agro",
+    "phone": "9440122334",
+    "address": "Miryalguda Road, Anumula",
+    "advanceBalance": 8000,
+    "notes": "Agricultural submersible pump dealer"
+  },
+  {
+    "id": "cust-3",
+    "code": "CUST-003",
+    "name": "Anjum Traders",
+    "phone": "9989144556",
+    "address": "Sagar Road, Haliya",
+    "advanceBalance": 0,
+    "notes": "PVC & GI fittings contractor"
+  },
+  {
+    "id": "cust-4",
+    "code": "CUST-004",
+    "name": "Green Fields",
+    "phone": "9701255667",
+    "address": "Nidamanoor, Nalgonda",
+    "advanceBalance": 7000,
+    "notes": "Farm irrigation projects"
+  },
+  {
+    "id": "cust-5",
+    "code": "CUST-005",
+    "name": "Venkateshwara Borewells",
+    "phone": "9866377889",
+    "address": "Devarakonda Cross, Haliya",
+    "advanceBalance": 0,
+    "notes": "Borewell & casing pipe orders"
+  }
+]

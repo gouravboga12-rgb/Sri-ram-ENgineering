@@ -1,0 +1,90 @@
+[
+  {
+    "id": "item-1",
+    "sku": "NESA-5HP",
+    "name": "NESA 5HP Submersible Pump",
+    "brand": "NESA",
+    "unit": "pcs",
+    "purchaseRate": 16500,
+    "saleRate": 19500,
+    "stockQty": 12,
+    "minStock": 4
+  },
+  {
+    "id": "item-2",
+    "sku": "LUBI-3HP",
+    "name": "Lubi 3HP Monoblock Pump",
+    "brand": "Lubi",
+    "unit": "pcs",
+    "purchaseRate": 12000,
+    "saleRate": 14800,
+    "stockQty": 15,
+    "minStock": 5
+  },
+  {
+    "id": "item-3",
+    "sku": "MELGO-PNL",
+    "name": "Melgo Auto Control Panel",
+    "brand": "MELGO",
+    "unit": "pcs",
+    "purchaseRate": 2800,
+    "saleRate": 3600,
+    "stockQty": 22,
+    "minStock": 6
+  },
+  {
+    "id": "item-4",
+    "sku": "SUD-PVC-2",
+    "name": "Sudhakar PVC Pipe 2\" (6m)",
+    "brand": "Sudhakar",
+    "unit": "lengths",
+    "purchaseRate": 520,
+    "saleRate": 680,
+    "stockQty": 95,
+    "minStock": 25
+  },
+  {
+    "id": "item-5",
+    "sku": "GI-PIPE-15",
+    "name": "GI Pipe 1.5\" Heavy",
+    "brand": "General",
+    "unit": "lengths",
+    "purchaseRate": 1150,
+    "saleRate": 1450,
+    "stockQty": 40,
+    "minStock": 10
+  },
+  {
+    "id": "item-6",
+    "sku": "CBL-4MM",
+    "name": "Submersible Flat Cable 4mm (90m)",
+    "brand": "Finolex",
+    "unit": "coils",
+    "purchaseRate": 3800,
+    "saleRate": 4600,
+    "stockQty": 18,
+    "minStock": 5
+  },
+  {
+    "id": "item-7",
+    "sku": "FIT-KIT",
+    "name": "GI Fittings & Elbow Set",
+    "brand": "Sudhakar",
+    "unit": "sets",
+    "purchaseRate": 320,
+    "saleRate": 450,
+    "stockQty": 64,
+    "minStock": 15
+  },
+  {
+    "id": "item-8",
+    "sku": "VALVE-NRV",
+    "name": "Brass Non-Return Valve 2\"",
+    "brand": "General",
+    "unit": "pcs",
+    "purchaseRate": 650,
+    "saleRate": 850,
+    "stockQty": 28,
+    "minStock": 8
+  }
+]
