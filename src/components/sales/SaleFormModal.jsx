@@ -18,6 +18,7 @@ export const SaleFormModal = ({
   const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
+  const [paymentMode, setPaymentMode] = useState('Cash');
 
   const [quickCustOpen, setQuickCustOpen] = useState(false);
   const [quickProdIdx, setQuickProdIdx] = useState(null);
@@ -30,6 +31,7 @@ export const SaleFormModal = ({
       setLines(editingSale.items || []);
       setAdvanceAdjusted(editingSale.advanceAdjusted || 0);
       setPaidAmount(editingSale.paidAmount || 0);
+      setPaymentMode(editingSale.paymentMode || 'Cash');
     } else {
       const firstCust = customers[0];
       const firstItem = items[0];
@@ -50,6 +52,7 @@ export const SaleFormModal = ({
       );
       setAdvanceAdjusted(0);
       setPaidAmount(0);
+      setPaymentMode('Cash');
     }
   }, [isOpen, editingSale]);
 
@@ -98,6 +101,7 @@ export const SaleFormModal = ({
       items: lines.filter((l) => l.name && l.qty > 0),
       advanceAdjusted: Number(advanceAdjusted) || 0,
       paidAmount: Number(paidAmount) || 0,
+      paymentMode,
     });
     onClose();
     if (openInvoiceOnSave && saved && onInvoiceGenerated) {
@@ -233,7 +237,7 @@ export const SaleFormModal = ({
               <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                   Adjust Advance (Avail: {formatCurrency(selectedCustomer?.advanceBalance || 0)})
@@ -271,6 +275,21 @@ export const SaleFormModal = ({
                     Full
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Payment Mode
+                </label>
+                <select
+                  value={paymentMode}
+                  onChange={(e) => setPaymentMode(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white"
+                >
+                  <option>Cash</option>
+                  <option>UPI / PhonePe</option>
+                  <option>Bank Transfer</option>
+                </select>
               </div>
             </div>
 

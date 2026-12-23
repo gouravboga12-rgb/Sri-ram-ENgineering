@@ -288,11 +288,30 @@ export const AppProvider = ({ children }) => {
           : c
       );
 
+      const initialPayments = [];
+      if (paid > 0) {
+        initialPayments.push({
+          id: `pay-${Date.now()}`,
+          date: created.date,
+          time: created.time,
+          partyType: 'Customer',
+          partyId: created.customerId,
+          partyName: created.customerName,
+          type: 'Bill Payment',
+          refBillId: created.id,
+          refBillNo: created.invoiceNo,
+          amount: paid,
+          mode: saleInput.paymentMode || 'Cash',
+          notes: adv > 0 ? `Initial payment + ₹${adv} advance adjusted` : 'Initial bill payment',
+        });
+      }
+
       return {
         ...s,
         sales: [created, ...s.sales],
         items: updatedItems,
         customers: updatedCustomers,
+        payments: [...initialPayments, ...s.payments],
         stockMovements: [...newMovements, ...(s.stockMovements || [])],
       };
     });

@@ -6,6 +6,7 @@ import { LoginPage } from './components/auth/LoginPage';
 import { ChangePasswordModal } from './components/auth/ChangePasswordModal';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { SalesList } from './components/sales/SalesList';
+import { SaleDetailPage } from './components/sales/SaleDetailPage';
 import { SaleFormModal } from './components/sales/SaleFormModal';
 import { PurchasesList } from './components/purchases/PurchasesList';
 import { PurchaseFormModal } from './components/purchases/PurchaseFormModal';
@@ -30,6 +31,7 @@ const MainRouter = () => {
   const [purModal, setPurModal] = useState({ open: false, editing: null });
   const [payModal, setPayModal] = useState({ open: false, partyType: 'Customer', bill: null });
   const [invoiceSale, setInvoiceSale] = useState(null);
+  const [selectedSaleId, setSelectedSaleId] = useState(null);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
 
   if (!isAuthenticated) {
@@ -63,10 +65,20 @@ const MainRouter = () => {
           />
         );
       case 'sales':
+        if (selectedSaleId) {
+          return (
+            <SaleDetailPage
+              saleId={selectedSaleId}
+              onBack={() => setSelectedSaleId(null)}
+              onOpenInvoice={setInvoiceSale}
+            />
+          );
+        }
         return (
           <SalesList
             onOpenNewSale={openNewSale}
             onEditSale={openEditSale}
+            onOpenSaleDetail={(id) => setSelectedSaleId(id)}
             onOpenInvoice={setInvoiceSale}
             onRecordBillPayment={openBillPayment}
           />
@@ -103,7 +115,14 @@ const MainRouter = () => {
       case 'profit-loss':
         return <ProfitLossPage />;
       case 'transactions':
-        return <TransactionHistoryPage />;
+        return (
+          <TransactionHistoryPage
+            onOpenSaleDetail={(id) => {
+              setSelectedSaleId(id);
+              setRoute('sales');
+            }}
+          />
+        );
       default:
         return (
           <Dashboard
