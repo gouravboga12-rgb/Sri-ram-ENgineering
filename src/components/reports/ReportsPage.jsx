@@ -157,18 +157,14 @@ export const ReportsPage = () => {
       <ReportDetailPage
         reportType={activeReport}
         preset={preset}
-        sales={filteredSales}
-        purchases={filteredPurchases}
-        expenses={filteredExpenses}
+        sales={sales}
+        purchases={purchases}
+        expenses={expenses}
         customers={customers}
         suppliers={suppliers}
         payments={payments}
         onBack={() => setActiveReport(null)}
-        onExportExcel={() => {
-          if (activeReport === 'Purchase Report') exportPurchasesCSV();
-          else if (activeReport === 'Profit & Loss') exportPLCSV();
-          else exportSalesCSV();
-        }}
+        onShowToast={showToast}
       />
     );
   }
@@ -278,18 +274,14 @@ export const ReportsPage = () => {
       <ReportDetailPage
         reportType={activeReport}
         preset={preset}
-        sales={filteredSales}
-        purchases={filteredPurchases}
-        expenses={filteredExpenses}
+        sales={sales}
+        purchases={purchases}
+        expenses={expenses}
         customers={customers}
         suppliers={suppliers}
         payments={payments}
         onBack={() => setActiveReport(null)}
-        onExportExcel={() => {
-          if (activeReport === 'Purchase Report') exportPurchasesCSV();
-          else if (activeReport === 'Profit & Loss') exportPLCSV();
-          else exportSalesCSV();
-        }}
+        onShowToast={showToast}
       />
     );
   }
