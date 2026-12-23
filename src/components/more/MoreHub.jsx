@@ -7,7 +7,7 @@ import {
   FileText,
   HandCoins,
   TrendingUp,
-  PackageCheck,
+  BookOpen,
   History,
   CalendarDays,
   ChevronRight,
@@ -34,16 +34,16 @@ export const MoreHub = ({ onNavigate }) => {
       tone: 'bg-[#EAF6E6] border-[#CBE7C3] text-[#3B871A]',
     },
     {
-      id: 'items',
-      title: 'Items / Products',
-      desc: 'Manage items, rates & stock',
+      id: 'inventory',
+      title: 'Inventory',
+      desc: 'Products, photos & stock',
       icon: Boxes,
       tone: 'bg-[#FFF5E8] border-[#F4DBBA] text-amber-600',
     },
     {
       id: 'invoices',
       title: 'Invoices',
-      desc: 'View, download & share',
+      desc: 'Generate, download & share',
       icon: FileText,
       tone: 'bg-[#F4EEFC] border-[#DFCEF5] text-purple-600',
     },
@@ -62,10 +62,10 @@ export const MoreHub = ({ onNavigate }) => {
       tone: 'bg-[#E8F4FA] border-[#C2E0F2] text-sky-700',
     },
     {
-      id: 'stock',
-      title: 'Stock Summary',
-      desc: 'Item-wise stock & value',
-      icon: PackageCheck,
+      id: 'account-ledger',
+      title: 'Account Ledger',
+      desc: 'Party credit & repayments',
+      icon: BookOpen,
       tone: 'bg-[#FFF5E8] border-[#F4DBBA] text-orange-600',
     },
     {
@@ -86,7 +86,6 @@ export const MoreHub = ({ onNavigate }) => {
 
   return (
     <div className="space-y-3">
-      {/* Banner Matching Reference Screen */}
       <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center gap-2.5 shadow">
         <LayoutGrid className="w-6 h-6" />
         <div>
@@ -95,7 +94,6 @@ export const MoreHub = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* 3x3 Grid Matching Reference Screen */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {tiles.map((tile) => {
           const Icon = tile.icon;
@@ -116,7 +114,6 @@ export const MoreHub = ({ onNavigate }) => {
         })}
       </div>
 
-      {/* Logout Card */}
       <button
         onClick={logout}
         className="w-full p-3.5 rounded-xl bg-[#FDECEC] hover:bg-rose-100/80 border border-[#F5C6C6] flex items-center justify-between text-left transition"

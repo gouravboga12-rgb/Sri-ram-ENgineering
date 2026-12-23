@@ -4,7 +4,7 @@ import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, getTodayISO } from '../../utils/formatters';
 
-export const SaleFormModal = ({ isOpen, onClose, editingSale = null }) => {
+export const SaleFormModal = ({ isOpen, onClose, editingSale = null, openInvoiceOnSave = false, onInvoiceGenerated }) => {
   const { customers, items, saveSale } = useApp();
   const [customerId, setCustomerId] = useState('');
   const [date, setDate] = useState(getTodayISO());
@@ -59,7 +59,7 @@ export const SaleFormModal = ({ isOpen, onClose, editingSale = null }) => {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!customerId || lines.length === 0) return;
-    saveSale({
+    const saved = saveSale({
       ...(editingSale || {}),
       customerId,
       customerName: selectedCustomer?.name || 'Walk-in Customer',
@@ -69,6 +69,9 @@ export const SaleFormModal = ({ isOpen, onClose, editingSale = null }) => {
       paidAmount: Number(paidAmount) || 0,
     });
     onClose();
+    if (openInvoiceOnSave && saved && onInvoiceGenerated) {
+      onInvoiceGenerated(saved);
+    }
   };
 
   return (
@@ -251,7 +254,7 @@ export const SaleFormModal = ({ isOpen, onClose, editingSale = null }) => {
             type="submit"
             className="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navy-dark text-white text-xs font-bold"
           >
-            {editingSale ? 'Update Sale' : 'Save Sale'}
+            {editingSale ? 'Update Sale' : openInvoiceOnSave ? 'Save & Generate Invoice' : 'Save Sale'}
           </button>
         </div>
       </form>

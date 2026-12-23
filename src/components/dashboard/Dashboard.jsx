@@ -1,10 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import {
-  TrendingUp,
   ShoppingCart,
-  Coins,
-  HandCoins,
-  FileClock,
   PlusCircle,
   PackagePlus,
   IndianRupee,
@@ -14,11 +10,9 @@ import {
   Truck,
   ArrowRight,
   User,
-  Check,
-  ChevronDown,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, isWithinDatePreset } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const Dashboard = ({
@@ -26,36 +20,10 @@ export const Dashboard = ({
   onOpenNewSale,
   onOpenNewPurchase,
   onOpenRecordPayment,
+  onOpenGenerateInvoice,
   onOpenInvoice,
 }) => {
-  const { businessProfile, sales, purchases, customers, suppliers, expenses } = useApp();
-  const [dateFilter, setDateFilter] = useState('This Month');
-
-  const filteredSales = useMemo(
-    () => sales.filter((s) => isWithinDatePreset(s.date, dateFilter)),
-    [sales, dateFilter]
-  );
-  const filteredPurchases = useMemo(
-    () => purchases.filter((p) => isWithinDatePreset(p.date, dateFilter)),
-    [purchases, dateFilter]
-  );
-  const filteredExpenses = useMemo(
-    () => expenses.filter((e) => isWithinDatePreset(e.date, dateFilter)),
-    [expenses, dateFilter]
-  );
-
-  const totalSales = filteredSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
-  const totalPurchases = filteredPurchases.reduce((sum, p) => sum + Number(p.total || 0), 0);
-  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const netProfit = totalSales - totalPurchases - totalExpenses;
-
-  const totalAdvances =
-    customers.reduce((sum, c) => sum + Number(c.advanceBalance || 0), 0) +
-    suppliers.reduce((sum, s) => sum + Number(s.advancePaid || 0), 0);
-
-  const totalPendingBalances =
-    sales.reduce((sum, s) => sum + Number(s.balance || 0), 0) +
-    purchases.reduce((sum, p) => sum + Number(p.balance || 0), 0);
+  const { businessProfile, sales, purchases, customers, suppliers } = useApp();
 
   const recentTransactions = useMemo(() => {
     const sList = sales.map((s) => ({
@@ -80,112 +48,32 @@ export const Dashboard = ({
     }));
     return [...sList, ...pList]
       .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .slice(0, 3);
+      .slice(0, 5);
   }, [sales, purchases]);
 
   return (
-    <div className="space-y-3">
-      {/* Welcome Row (Matches Reference Home Screen) */}
-      <div className="flex items-center justify-between gap-2 px-1 py-1">
+    <div className="space-y-3.5">
+      {/* Welcome Row (Clean, without sales/profit KPIs) */}
+      <div className="bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-10 h-10 rounded-full bg-[#DCEAF9] text-brand-navy flex items-center justify-center shrink-0">
             <User className="w-5 h-5" />
           </div>
-          <span className="h-9 w-[1.5px] bg-slate-300 shrink-0" />
+          <span className="h-8 w-[1.5px] bg-slate-200 shrink-0" />
           <div className="leading-tight min-w-0">
-            <p className="text-[11px] text-slate-600 font-medium">Welcome,</p>
+            <p className="text-[11px] text-slate-500 font-medium">Welcome,</p>
             <p className="text-sm font-extrabold text-brand-navy truncate">
               {businessProfile.proprietor}
             </p>
-            <p className="text-[11px] text-slate-500 font-medium">Admin</p>
+            <p className="text-[11px] text-[#3B871A] font-semibold">Admin</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={() => setDateFilter('Today')}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-              dateFilter === 'Today'
-                ? 'bg-brand-navy text-white border-brand-navy'
-                : 'bg-white text-slate-700 border-slate-200 shadow-sm'
-            }`}
-          >
-            Today
-          </button>
-          <button
-            onClick={() => setDateFilter(dateFilter === 'This Month' ? 'All' : 'This Month')}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-sm transition ${
-              dateFilter !== 'Today'
-                ? 'bg-gradient-to-b from-[#66B933] to-[#3B871A] text-white'
-                : 'bg-white text-slate-700 border border-slate-200'
-            }`}
-          >
-            <Check className="w-3 h-3" />
-            {dateFilter === 'All' ? 'All Time' : 'This Month'}
-            <ChevronDown className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-
-      {/* 3 Primary KPI Cards in One Horizontal Row */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-xl p-3 bg-gradient-to-br from-[#0B4A8B] to-[#06244D] text-white shadow-md">
-          <TrendingUp className="w-5 h-5 text-white/90 mb-1.5" />
-          <p className="text-[11px] font-medium text-blue-100 leading-tight">Total Sales</p>
-          <p className="text-sm sm:text-base font-extrabold mt-0.5 tabular-nums truncate">
-            {formatCurrency(totalSales)}
-          </p>
-        </div>
-
-        <div className="rounded-xl p-3 bg-white border border-slate-200 shadow-sm">
-          <ShoppingCart className="w-5 h-5 text-[#4C9A2A] mb-1.5" />
-          <p className="text-[11px] font-semibold text-slate-600 leading-tight">Total Purchases</p>
-          <p className="text-sm sm:text-base font-extrabold text-brand-navy mt-0.5 tabular-nums truncate">
-            {formatCurrency(totalPurchases)}
-          </p>
-        </div>
-
-        <div className="rounded-xl p-3 bg-gradient-to-br from-[#5DB532] to-[#266A15] text-white shadow-md">
-          <Coins className="w-5 h-5 text-white/90 mb-1.5" />
-          <p className="text-[11px] font-medium text-emerald-100 leading-tight">Net Profit</p>
-          <p className="text-sm sm:text-base font-extrabold mt-0.5 tabular-nums truncate">
-            {formatCurrency(netProfit)}
-          </p>
-        </div>
-      </div>
-
-      {/* Advances & Pending Balances */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          onClick={() => onNavigate('payments')}
-          className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3] text-left hover:brightness-95 transition"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <HandCoins className="w-6 h-6 text-[#3B871A] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-slate-700">Advances</p>
-              <p className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
-                {formatCurrency(totalAdvances)}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-brand-navy shrink-0" />
-        </button>
 
         <button
-          onClick={() => onNavigate('sales')}
-          className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#E8F2FC] border border-[#C6DCF4] text-left hover:brightness-95 transition"
+          onClick={() => onNavigate('inventory')}
+          className="px-3 py-1.5 rounded-xl bg-[#E8F2FC] text-brand-navy border border-[#C6DCF4] text-xs font-bold shrink-0 hover:brightness-95"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <FileClock className="w-6 h-6 text-brand-navy shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-slate-700 truncate">Pending Balances</p>
-              <p className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
-                {formatCurrency(totalPendingBalances)}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-brand-navy shrink-0" />
+          Inventory
         </button>
       </div>
 
@@ -221,7 +109,7 @@ export const Dashboard = ({
           </button>
 
           <button
-            onClick={() => onNavigate('invoices')}
+            onClick={onOpenGenerateInvoice}
             className="py-3 px-1.5 rounded-xl bg-gradient-to-b from-[#5DB532] to-[#266A15] text-white flex flex-col items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
           >
             <FileText className="w-5 h-5" />

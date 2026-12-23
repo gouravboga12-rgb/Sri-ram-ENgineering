@@ -1,0 +1,45 @@
+[
+  {
+    "id": "acc-1",
+    "personName": "Srinivas Rao",
+    "phone": "9848055443",
+    "address": "Haliya Main Road, Nalgonda",
+    "date": "2026-12-01",
+    "amountTaken": 200000,
+    "notes": "Business working capital",
+    "payments": [
+      {
+        "id": "apay-1",
+        "date": "2026-12-10",
+        "amount": 10000,
+        "mode": "Cash",
+        "notes": "1st installment"
+      },
+      {
+        "id": "apay-2",
+        "date": "2026-12-20",
+        "amount": 10000,
+        "mode": "UPI / PhonePe",
+        "notes": "2nd installment"
+      }
+    ]
+  },
+  {
+    "id": "acc-2",
+    "personName": "Narasimha Reddy",
+    "phone": "",
+    "address": "Anumula Village, Nalgonda",
+    "date": "2026-12-05",
+    "amountTaken": 100000,
+    "notes": "Stock procurement support",
+    "payments": [
+      {
+        "id": "apay-3",
+        "date": "2026-12-15",
+        "amount": 25000,
+        "mode": "Bank Transfer",
+        "notes": "Part settlement"
+      }
+    ]
+  }
+]

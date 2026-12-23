@@ -8,29 +8,32 @@
     "purchaseRate": 16500,
     "saleRate": 19500,
     "stockQty": 12,
-    "minStock": 4
+    "minStock": 4,
+    "imageUrl": ""
   },
   {
     "id": "item-2",
     "sku": "LUBI-3HP",
-    "name": "Lubi 3HP Monoblock Pump",
+    "name": "Lubi 3HP Monoblock Motor",
     "brand": "Lubi",
     "unit": "pcs",
     "purchaseRate": 12000,
     "saleRate": 14800,
     "stockQty": 15,
-    "minStock": 5
+    "minStock": 5,
+    "imageUrl": ""
   },
   {
     "id": "item-3",
     "sku": "MELGO-PNL",
-    "name": "Melgo Auto Control Panel",
+    "name": "Melgo Auto Starter Control Panel",
     "brand": "MELGO",
     "unit": "pcs",
     "purchaseRate": 2800,
     "saleRate": 3600,
     "stockQty": 22,
-    "minStock": 6
+    "minStock": 6,
+    "imageUrl": ""
   },
   {
     "id": "item-4",
@@ -41,7 +44,8 @@
     "purchaseRate": 520,
     "saleRate": 680,
     "stockQty": 95,
-    "minStock": 25
+    "minStock": 25,
+    "imageUrl": ""
   },
   {
     "id": "item-5",
@@ -52,7 +56,8 @@
     "purchaseRate": 1150,
     "saleRate": 1450,
     "stockQty": 40,
-    "minStock": 10
+    "minStock": 10,
+    "imageUrl": ""
   },
   {
     "id": "item-6",
@@ -63,18 +68,20 @@
     "purchaseRate": 3800,
     "saleRate": 4600,
     "stockQty": 18,
-    "minStock": 5
+    "minStock": 5,
+    "imageUrl": ""
   },
   {
     "id": "item-7",
-    "sku": "FIT-KIT",
-    "name": "GI Fittings & Elbow Set",
-    "brand": "Sudhakar",
-    "unit": "sets",
+    "sku": "CAP-50UF",
+    "name": "Motor Start Capacitor 50uF & Relay",
+    "brand": "MELGO",
+    "unit": "pcs",
     "purchaseRate": 320,
     "saleRate": 450,
     "stockQty": 64,
-    "minStock": 15
+    "minStock": 15,
+    "imageUrl": ""
   },
   {
     "id": "item-8",
@@ -85,6 +92,7 @@
     "purchaseRate": 650,
     "saleRate": 850,
     "stockQty": 28,
-    "minStock": 8
+    "minStock": 8,
+    "imageUrl": ""
   }
 ]

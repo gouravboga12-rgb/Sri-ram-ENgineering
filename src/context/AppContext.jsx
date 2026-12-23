@@ -7,11 +7,12 @@ import salesData from '../data/sales.json';
 import purchasesData from '../data/purchases.json';
 import paymentsData from '../data/payments.json';
 import expensesData from '../data/expenses.json';
+import accountEntriesData from '../data/accountEntries.json';
 import { computeBillStatus, getTodayISO, getNowTime } from '../utils/formatters';
 
 const AppContext = createContext(null);
 
-const STORAGE_KEY = 'srirama_stores_prototype_v1';
+const STORAGE_KEY = 'srirama_stores_prototype_v2';
 
 const loadInitialState = () => {
   try {
@@ -23,7 +24,7 @@ const loadInitialState = () => {
     console.warn('Failed to parse saved state:', e);
   }
   return {
-    isAuthenticated: true, // Default logged in for quick prototype preview; Logout returns to Login
+    isAuthenticated: true,
     adminPassword: 'admin123',
     customers: customersData,
     suppliers: suppliersData,
@@ -32,6 +33,29 @@ const loadInitialState = () => {
     purchases: purchasesData,
     payments: paymentsData,
     expenses: expensesData,
+    accountEntries: accountEntriesData,
+    stockMovements: [
+      {
+        id: 'sm-1',
+        itemId: 'item-1',
+        itemName: 'NESA 5HP Submersible Pump',
+        date: '2026-12-22',
+        type: 'Purchase Inward',
+        ref: 'PUR-000186',
+        delta: 4,
+        rate: 16500,
+      },
+      {
+        id: 'sm-2',
+        itemId: 'item-1',
+        itemName: 'NESA 5HP Submersible Pump',
+        date: '2026-12-21',
+        type: 'Sale Outward',
+        ref: 'INV-000320',
+        delta: -1,
+        rate: 19500,
+      },
+    ],
   };
 };
 
@@ -56,7 +80,10 @@ export const AppProvider = ({ children }) => {
   };
 
   const login = (username, password) => {
-    if ((username.trim().toLowerCase() === 'admin' || username.trim() === '7993998991') && password === state.adminPassword) {
+    if (
+      (username.trim().toLowerCase() === 'admin' || username.trim() === '7993998991') &&
+      password === state.adminPassword
+    ) {
       setState((s) => ({ ...s, isAuthenticated: true }));
       showToast('Welcome back, Prashanth Kumar');
       return true;
@@ -70,8 +97,10 @@ export const AppProvider = ({ children }) => {
   };
 
   const changePassword = (currentPwd, newPwd) => {
-    if (currentPwd !== state.adminPassword) return { ok: false, error: 'Current password is incorrect.' };
-    if (newPwd.length < 4) return { ok: false, error: 'New password must be at least 4 characters.' };
+    if (currentPwd !== state.adminPassword)
+      return { ok: false, error: 'Current password is incorrect.' };
+    if (newPwd.length < 4)
+      return { ok: false, error: 'New password must be at least 4 characters.' };
     setState((s) => ({ ...s, adminPassword: newPwd }));
     showToast('Admin password updated');
     return { ok: true };
@@ -88,6 +117,8 @@ export const AppProvider = ({ children }) => {
       purchases: purchasesData,
       payments: paymentsData,
       expenses: expensesData,
+      accountEntries: accountEntriesData,
+      stockMovements: [],
     };
     setState(fresh);
     showToast('Demo data reset to defaults', 'info');
@@ -122,7 +153,10 @@ export const AppProvider = ({ children }) => {
     setState((s) => {
       const exists = s.suppliers.some((sup) => sup.id === supplier.id);
       if (exists) {
-        return { ...s, suppliers: s.suppliers.map((sup) => (sup.id === supplier.id ? supplier : sup)) };
+        return {
+          ...s,
+          suppliers: s.suppliers.map((sup) => (sup.id === supplier.id ? supplier : sup)),
+        };
       }
       const nextNum = s.suppliers.length + 1;
       const created = {
@@ -141,7 +175,7 @@ export const AppProvider = ({ children }) => {
     showToast('Supplier deleted', 'info');
   };
 
-  // --- Items ---
+  // --- Inventory Items ---
   const saveItem = (item) => {
     setState((s) => {
       const exists = s.items.some((i) => i.id === item.id);
@@ -151,16 +185,43 @@ export const AppProvider = ({ children }) => {
       const created = { ...item, id: `item-${Date.now()}` };
       return { ...s, items: [created, ...s.items] };
     });
-    showToast('Item saved');
+    showToast('Product saved to inventory');
   };
 
   const deleteItem = (id) => {
     setState((s) => ({ ...s, items: s.items.filter((i) => i.id !== id) }));
-    showToast('Item removed', 'info');
+    showToast('Product removed', 'info');
   };
 
-  // --- Sales ---
+  const adjustStock = (itemId, delta, reason = 'Manual Adjustment') => {
+    const d = Number(delta) || 0;
+    if (d === 0) return;
+    setState((s) => {
+      const target = s.items.find((i) => i.id === itemId);
+      if (!target) return s;
+      const newQty = Math.max(0, (Number(target.stockQty) || 0) + d);
+      const movement = {
+        id: `sm-${Date.now()}`,
+        itemId,
+        itemName: target.name,
+        date: getTodayISO(),
+        type: reason,
+        ref: 'ADJ',
+        delta: d,
+        rate: target.purchaseRate,
+      };
+      return {
+        ...s,
+        items: s.items.map((i) => (i.id === itemId ? { ...i, stockQty: newQty } : i)),
+        stockMovements: [movement, ...(s.stockMovements || [])],
+      };
+    });
+    showToast('Inventory stock updated');
+  };
+
+  // --- Sales (returns created/updated sale for immediate invoice preview) ---
   const saveSale = (saleInput) => {
+    let resultSale = null;
     setState((s) => {
       const exists = s.sales.some((x) => x.id === saleInput.id);
       const total = saleInput.items.reduce((sum, i) => sum + Number(i.total || 0), 0);
@@ -171,6 +232,7 @@ export const AppProvider = ({ children }) => {
 
       if (exists) {
         const updated = { ...saleInput, total, advanceAdjusted: adv, paidAmount: paid, balance, status };
+        resultSale = updated;
         return { ...s, sales: s.sales.map((x) => (x.id === saleInput.id ? updated : x)) };
       }
 
@@ -187,12 +249,30 @@ export const AppProvider = ({ children }) => {
         balance,
         status,
       };
+      resultSale = created;
 
-      // Deduct stock & customer advance if adjusted
+      // Deduct stock & log stock movements
+      const newMovements = [];
       const updatedItems = s.items.map((item) => {
         const line = created.items.find((li) => li.itemId === item.id);
-        return line ? { ...item, stockQty: Math.max(0, item.stockQty - Number(line.qty || 0)) } : item;
+        if (!line) return item;
+        newMovements.push({
+          id: `sm-${Date.now()}-${item.id}`,
+          itemId: item.id,
+          itemName: item.name,
+          date: created.date,
+          type: `Sale to ${created.customerName}`,
+          ref: created.invoiceNo,
+          delta: -Number(line.qty || 0),
+          rate: Number(line.rate || item.saleRate),
+        });
+        return {
+          ...item,
+          stockQty: Math.max(0, item.stockQty - Number(line.qty || 0)),
+          saleRate: Number(line.rate || item.saleRate),
+        };
       });
+
       const updatedCustomers = s.customers.map((c) =>
         c.id === created.customerId
           ? { ...c, advanceBalance: Math.max(0, (c.advanceBalance || 0) - adv) }
@@ -204,9 +284,11 @@ export const AppProvider = ({ children }) => {
         sales: [created, ...s.sales],
         items: updatedItems,
         customers: updatedCustomers,
+        stockMovements: [...newMovements, ...(s.stockMovements || [])],
       };
     });
-    showToast('Sale saved successfully');
+    showToast('Sale saved & inventory updated');
+    return resultSale;
   };
 
   const deleteSale = (id) => {
@@ -243,11 +325,28 @@ export const AppProvider = ({ children }) => {
         status,
       };
 
-      // Add stock & deduct supplier advance if adjusted
+      // Add stock, update latest admin-entered purchaseRate & log stock movements
+      const newMovements = [];
       const updatedItems = s.items.map((item) => {
         const line = created.items.find((li) => li.itemId === item.id);
-        return line ? { ...item, stockQty: item.stockQty + Number(line.qty || 0) } : item;
+        if (!line) return item;
+        newMovements.push({
+          id: `sm-${Date.now()}-${item.id}`,
+          itemId: item.id,
+          itemName: item.name,
+          date: created.date,
+          type: `Purchase from ${created.supplierName}`,
+          ref: created.billNo,
+          delta: Number(line.qty || 0),
+          rate: Number(line.rate || item.purchaseRate),
+        });
+        return {
+          ...item,
+          stockQty: item.stockQty + Number(line.qty || 0),
+          purchaseRate: Number(line.rate || item.purchaseRate),
+        };
       });
+
       const updatedSuppliers = s.suppliers.map((sup) =>
         sup.id === created.supplierId
           ? { ...sup, advancePaid: Math.max(0, (sup.advancePaid || 0) - adv) }
@@ -259,9 +358,10 @@ export const AppProvider = ({ children }) => {
         purchases: [created, ...s.purchases],
         items: updatedItems,
         suppliers: updatedSuppliers,
+        stockMovements: [...newMovements, ...(s.stockMovements || [])],
       };
     });
-    showToast('Purchase saved successfully');
+    showToast('Purchase saved & inventory updated');
   };
 
   const deletePurchase = (id) => {
@@ -338,11 +438,61 @@ export const AppProvider = ({ children }) => {
     showToast(`${payInput.type} of ₹${amt.toLocaleString('en-IN')} recorded`);
   };
 
+  // --- Account Ledger (External Credits & Repayments) ---
+  const saveAccountEntry = (entry) => {
+    setState((s) => {
+      const list = s.accountEntries || [];
+      const exists = list.some((e) => e.id === entry.id);
+      if (exists) {
+        return { ...s, accountEntries: list.map((e) => (e.id === entry.id ? entry : e)) };
+      }
+      const created = {
+        ...entry,
+        id: `acc-${Date.now()}`,
+        amountTaken: Number(entry.amountTaken) || 0,
+        payments: entry.payments || [],
+      };
+      return { ...s, accountEntries: [created, ...list] };
+    });
+    showToast('Account entry saved');
+  };
+
+  const recordAccountInstallment = (entryId, payment) => {
+    const amt = Number(payment.amount) || 0;
+    if (amt <= 0) return;
+    setState((s) => ({
+      ...s,
+      accountEntries: (s.accountEntries || []).map((e) =>
+        e.id === entryId
+          ? {
+              ...e,
+              payments: [
+                { ...payment, id: `apay-${Date.now()}`, amount: amt },
+                ...(e.payments || []),
+              ],
+            }
+          : e
+      ),
+    }));
+    showToast(`Payment of ₹${amt.toLocaleString('en-IN')} recorded`);
+  };
+
+  const deleteAccountEntry = (id) => {
+    setState((s) => ({
+      ...s,
+      accountEntries: (s.accountEntries || []).filter((e) => e.id !== id),
+    }));
+    showToast('Account entry deleted', 'info');
+  };
+
   // --- Expenses ---
   const addExpense = (expense) => {
     setState((s) => ({
       ...s,
-      expenses: [{ ...expense, id: `exp-${Date.now()}`, amount: Number(expense.amount) || 0 }, ...s.expenses],
+      expenses: [
+        { ...expense, id: `exp-${Date.now()}`, amount: Number(expense.amount) || 0 },
+        ...s.expenses,
+      ],
     }));
     showToast('Expense recorded');
   };
@@ -369,11 +519,15 @@ export const AppProvider = ({ children }) => {
         deleteSupplier,
         saveItem,
         deleteItem,
+        adjustStock,
         saveSale,
         deleteSale,
         savePurchase,
         deletePurchase,
         recordPayment,
+        saveAccountEntry,
+        recordAccountInstallment,
+        deleteAccountEntry,
         addExpense,
         deleteExpense,
       }}

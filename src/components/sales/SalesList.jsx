@@ -121,36 +121,36 @@ export const SalesList = ({
         ))}
       </div>
 
-      {/* 3-Stat Summary Strip */}
+      {/* 3-Stat Summary Strip (Mobile-Friendly) */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="p-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3] flex items-center gap-2">
-          <ShoppingCart className="w-5 h-5 text-[#3B871A] shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold text-slate-600 truncate">Total Sales</p>
-            <p className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums truncate">
-              {formatCurrency(totalSalesAmt)}
-            </p>
+        <div className="p-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3]">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+            <ShoppingCart className="w-3.5 h-3.5 text-[#3B871A] shrink-0" />
+            <span>Total Sales</span>
           </div>
+          <p className="text-sm font-extrabold text-slate-900 mt-1 tabular-nums">
+            {formatCurrency(totalSalesAmt)}
+          </p>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3] flex items-center gap-2">
-          <Wallet className="w-5 h-5 text-[#3B871A] shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold text-slate-600 truncate">Received</p>
-            <p className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums truncate">
-              {formatCurrency(receivedAmt)}
-            </p>
+        <div className="p-2.5 rounded-xl bg-[#E8F2FC] border border-[#C6DCF4]">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+            <Wallet className="w-3.5 h-3.5 text-brand-navy shrink-0" />
+            <span>Received</span>
           </div>
+          <p className="text-sm font-extrabold text-brand-navy mt-1 tabular-nums">
+            {formatCurrency(receivedAmt)}
+          </p>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-[#FFF6E5] border border-[#F3DFB4] flex items-center gap-2">
-          <Hourglass className="w-5 h-5 text-amber-600 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold text-slate-600 truncate">Pending</p>
-            <p className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums truncate">
-              {formatCurrency(pendingAmt)}
-            </p>
+        <div className="p-2.5 rounded-xl bg-[#FFF6E5] border border-[#F3DFB4]">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+            <Hourglass className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Pending</span>
           </div>
+          <p className="text-sm font-extrabold text-amber-900 mt-1 tabular-nums">
+            {formatCurrency(pendingAmt)}
+          </p>
         </div>
       </div>
 

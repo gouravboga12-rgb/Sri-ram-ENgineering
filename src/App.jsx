@@ -13,7 +13,8 @@ import { ReportsPage } from './components/reports/ReportsPage';
 import { ProfitLossPage } from './components/reports/ProfitLossPage';
 import { MoreHub } from './components/more/MoreHub';
 import { PartiesPage } from './components/parties/PartiesPage';
-import { ItemsAndStockPage } from './components/items/ItemsAndStockPage';
+import { InventoryPage } from './components/inventory/InventoryPage';
+import { AccountLedgerPage } from './components/accounts/AccountLedgerPage';
 import { AdvancesPaymentsPage } from './components/payments/AdvancesPaymentsPage';
 import { RecordPaymentModal } from './components/payments/RecordPaymentModal';
 import { InvoicesListPage } from './components/invoices/InvoicesListPage';
@@ -25,7 +26,7 @@ const MainRouter = () => {
   const [route, setRoute] = useState('home');
 
   // Global Modals
-  const [saleModal, setSaleModal] = useState({ open: false, editing: null });
+  const [saleModal, setSaleModal] = useState({ open: false, editing: null, openInvoiceOnSave: false });
   const [purModal, setPurModal] = useState({ open: false, editing: null });
   const [payModal, setPayModal] = useState({ open: false, partyType: 'Customer', bill: null });
   const [invoiceSale, setInvoiceSale] = useState(null);
@@ -40,8 +41,9 @@ const MainRouter = () => {
     );
   }
 
-  const openNewSale = () => setSaleModal({ open: true, editing: null });
-  const openEditSale = (sale) => setSaleModal({ open: true, editing: sale });
+  const openNewSale = () => setSaleModal({ open: true, editing: null, openInvoiceOnSave: false });
+  const openGenerateInvoice = () => setSaleModal({ open: true, editing: null, openInvoiceOnSave: true });
+  const openEditSale = (sale) => setSaleModal({ open: true, editing: sale, openInvoiceOnSave: false });
   const openNewPurchase = () => setPurModal({ open: true, editing: null });
   const openEditPurchase = (pur) => setPurModal({ open: true, editing: pur });
   const openRecordPayment = () => setPayModal({ open: true, partyType: 'Customer', bill: null });
@@ -56,6 +58,7 @@ const MainRouter = () => {
             onOpenNewSale={openNewSale}
             onOpenNewPurchase={openNewPurchase}
             onOpenRecordPayment={openRecordPayment}
+            onOpenGenerateInvoice={openGenerateInvoice}
             onOpenInvoice={setInvoiceSale}
           />
         );
@@ -77,19 +80,24 @@ const MainRouter = () => {
           />
         );
       case 'reports':
-        return <ReportsPage onNavigate={setRoute} />;
+        return <ReportsPage />;
       case 'more':
         return <MoreHub onNavigate={setRoute} />;
       case 'customers':
         return <PartiesPage kind="Customer" />;
       case 'suppliers':
         return <PartiesPage kind="Supplier" />;
-      case 'items':
-        return <ItemsAndStockPage mode="items" />;
-      case 'stock':
-        return <ItemsAndStockPage mode="stock" />;
+      case 'inventory':
+        return <InventoryPage />;
+      case 'account-ledger':
+        return <AccountLedgerPage />;
       case 'invoices':
-        return <InvoicesListPage onOpenInvoice={setInvoiceSale} />;
+        return (
+          <InvoicesListPage
+            onOpenInvoice={setInvoiceSale}
+            onGenerateNewInvoice={openGenerateInvoice}
+          />
+        );
       case 'payments':
         return <AdvancesPaymentsPage onOpenRecordPayment={openRecordPayment} />;
       case 'profit-loss':
@@ -103,6 +111,7 @@ const MainRouter = () => {
             onOpenNewSale={openNewSale}
             onOpenNewPurchase={openNewPurchase}
             onOpenRecordPayment={openRecordPayment}
+            onOpenGenerateInvoice={openGenerateInvoice}
             onOpenInvoice={setInvoiceSale}
           />
         );
@@ -122,7 +131,9 @@ const MainRouter = () => {
       <SaleFormModal
         isOpen={saleModal.open}
         editingSale={saleModal.editing}
-        onClose={() => setSaleModal({ open: false, editing: null })}
+        openInvoiceOnSave={saleModal.openInvoiceOnSave}
+        onInvoiceGenerated={(sale) => setInvoiceSale(sale)}
+        onClose={() => setSaleModal({ open: false, editing: null, openInvoiceOnSave: false })}
       />
       <PurchaseFormModal
         isOpen={purModal.open}
