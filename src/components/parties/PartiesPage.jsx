@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Users, Truck, Plus, Search, Edit3, Trash2, History, Phone, MapPin } from 'lucide-react';
+import { Users, Truck, Plus, Search, Edit3, Trash2, History, Phone, MapPin, ArrowLeft } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const PartiesPage = ({ kind = 'Customer' }) => {
@@ -22,7 +21,7 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
   const list = isCustomer ? customers : suppliers;
 
   const [search, setSearch] = useState('');
-  const [formOpen, setFormOpen] = useState(false);
+  const [view, setView] = useState('list'); // 'list' | 'form' | 'ledger'
   const [editing, setEditing] = useState(null);
   const [ledgerParty, setLedgerParty] = useState(null);
   const [form, setForm] = useState({ name: '', phone: '', address: '', advance: 0, notes: '' });
@@ -40,7 +39,7 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
           }
         : { name: '', phone: '', address: '', advance: 0, notes: '' }
     );
-    setFormOpen(true);
+    setView('form');
   };
 
   const handleSave = (e) => {
@@ -50,7 +49,7 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
     } else {
       saveSupplier({ ...(editing || {}), ...form, advancePaid: Number(form.advance) || 0 });
     }
-    setFormOpen(false);
+    setView('list');
   };
 
   const getPartyBalance = (partyId) => {
@@ -67,155 +66,32 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
       p.address.toLowerCase().includes(search.toLowerCase())
   );
 
-  const partyLedgerItems = ledgerParty
-    ? [
-        ...(isCustomer
-          ? sales.filter((s) => s.customerId === ledgerParty.id).map((s) => ({
-              id: s.id,
-              date: s.date,
-              title: `Sale • ${s.invoiceNo}`,
-              amount: s.total,
-              balance: s.balance,
-              status: s.status,
-            }))
-          : purchases.filter((p) => p.supplierId === ledgerParty.id).map((p) => ({
-              id: p.id,
-              date: p.date,
-              title: `Purchase • ${p.billNo}`,
-              amount: p.total,
-              balance: p.balance,
-              status: p.status,
-            }))),
-        ...payments
-          .filter((pay) => pay.partyType === kind && pay.partyId === ledgerParty.id)
-          .map((pay) => ({
-            id: pay.id,
-            date: pay.date,
-            title: `${pay.type} (${pay.mode})`,
-            amount: pay.amount,
-            balance: null,
-            status: 'Paid',
-          })),
-      ].sort((a, b) => (a.date < b.date ? 1 : -1))
-    : [];
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-r from-brand-navy to-brand-navy-light p-4 sm:p-5 text-white flex items-center justify-between gap-3 shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
-            {isCustomer ? <Users className="w-5 h-5" /> : <Truck className="w-5 h-5" />}
-          </div>
+  // --- Sub-page: Add / Edit Form ---
+  if (view === 'form') {
+    return (
+      <div className="space-y-3">
+        <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center gap-2.5 shadow">
+          <button
+            onClick={() => setView('list')}
+            className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
           <div>
-            <h1 className="text-lg sm:text-xl font-extrabold">{kind}s</h1>
-            <p className="text-xs text-blue-100">Manage {kind.toLowerCase()}s & ledgers</p>
+            <h1 className="text-lg font-extrabold leading-tight">
+              {editing ? `Edit ${kind}` : `Add New ${kind}`}
+            </h1>
+            <p className="text-[11px] text-blue-100">{kind} directory</p>
           </div>
         </div>
-        <button
-          onClick={() => openForm(null)}
-          className="px-4 py-2 rounded-xl bg-brand-green-bright hover:bg-brand-green text-white text-xs sm:text-sm font-bold flex items-center gap-1.5"
+
+        <form
+          onSubmit={handleSave}
+          className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3.5"
         >
-          <Plus className="w-4 h-4" />
-          Add {kind}
-        </button>
-      </div>
-
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={`Search ${kind.toLowerCase()} by name, phone or address...`}
-          className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-sm"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {filtered.map((party) => {
-          const outstanding = getPartyBalance(party.id);
-          const adv = isCustomer ? party.advanceBalance : party.advancePaid;
-          return (
-            <div
-              key={party.id}
-              className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-400">{party.code}</span>
-                  <h3 className="text-sm font-extrabold text-slate-900">{party.name}</h3>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => openForm(party)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-                    title="Edit"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (window.confirm(`Delete ${party.name}?`)) {
-                        isCustomer ? deleteCustomer(party.id) : deleteSupplier(party.id);
-                      }
-                    }}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-xs text-slate-600 space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{party.phone}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="truncate">{party.address}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
-                <div className="flex gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-500 block text-[11px]">Outstanding</span>
-                    <span className={`font-extrabold tabular-nums ${outstanding > 0 ? 'text-rose-600' : 'text-brand-green'}`}>
-                      {formatCurrency(outstanding)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block text-[11px]">Advance</span>
-                    <span className="font-extrabold text-brand-navy tabular-nums">
-                      {formatCurrency(adv || 0)}
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setLedgerParty(party)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
-                >
-                  <History className="w-3.5 h-3.5" />
-                  Ledger
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Add/Edit Modal */}
-      <Modal
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
-        title={editing ? `Edit ${kind}` : `Add New ${kind}`}
-      >
-        <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Name</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Name *</label>
             <input
               type="text"
               value={form.name}
@@ -226,7 +102,7 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Phone *</label>
               <input
                 type="text"
                 value={form.phone}
@@ -260,32 +136,82 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setFormOpen(false)}
+              onClick={() => setView('list')}
               className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-bold"
+              className="px-5 py-2 rounded-xl bg-brand-navy text-white text-xs font-bold"
             >
               Save {kind}
             </button>
           </div>
         </form>
-      </Modal>
+      </div>
+    );
+  }
 
-      {/* Ledger Modal */}
-      <Modal
-        isOpen={Boolean(ledgerParty)}
-        onClose={() => setLedgerParty(null)}
-        title={`Ledger • ${ledgerParty?.name || ''}`}
-        subtitle={`Outstanding: ${formatCurrency(ledgerParty ? getPartyBalance(ledgerParty.id) : 0)}`}
-        maxWidth="max-w-xl"
-      >
-        <div className="divide-y divide-slate-100">
+  // --- Sub-page: Party Ledger ---
+  if (view === 'ledger' && ledgerParty) {
+    const partyLedgerItems = [
+      ...(isCustomer
+        ? sales
+            .filter((s) => s.customerId === ledgerParty.id)
+            .map((s) => ({
+              id: s.id,
+              date: s.date,
+              title: `Sale • ${s.invoiceNo}`,
+              amount: s.total,
+              balance: s.balance,
+              status: s.status,
+            }))
+        : purchases
+            .filter((p) => p.supplierId === ledgerParty.id)
+            .map((p) => ({
+              id: p.id,
+              date: p.date,
+              title: `Purchase • ${p.billNo}`,
+              amount: p.total,
+              balance: p.balance,
+              status: p.status,
+            }))),
+      ...payments
+        .filter((pay) => pay.partyType === kind && pay.partyId === ledgerParty.id)
+        .map((pay) => ({
+          id: pay.id,
+          date: pay.date,
+          title: `${pay.type} (${pay.mode})`,
+          amount: pay.amount,
+          balance: null,
+          status: 'Paid',
+        })),
+    ].sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    return (
+      <div className="space-y-3">
+        <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center gap-2.5 shadow">
+          <button
+            onClick={() => setView('list')}
+            className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+              Ledger • {ledgerParty.name}
+            </h1>
+            <p className="text-[11px] text-blue-100">
+              Outstanding: {formatCurrency(getPartyBalance(ledgerParty.id))}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
           {partyLedgerItems.map((tx) => (
-            <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2">
+            <div key={tx.id} className="p-3.5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-slate-900">{tx.title}</p>
                 <p className="text-[11px] text-slate-500">{formatDate(tx.date)}</p>
@@ -306,10 +232,122 @@ export const PartiesPage = ({ kind = 'Customer' }) => {
             </div>
           ))}
           {partyLedgerItems.length === 0 && (
-            <p className="text-xs text-slate-500 py-6 text-center">No transactions recorded yet.</p>
+            <p className="text-xs text-slate-500 py-8 text-center">No transactions recorded yet.</p>
           )}
         </div>
-      </Modal>
+      </div>
+    );
+  }
+
+  // --- Main List View ---
+  return (
+    <div className="space-y-3">
+      <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center justify-between gap-3 shadow">
+        <div className="flex items-center gap-2.5">
+          {isCustomer ? <Users className="w-6 h-6" /> : <Truck className="w-6 h-6" />}
+          <div>
+            <h1 className="text-lg font-extrabold leading-tight">{kind}s</h1>
+            <p className="text-[11px] text-blue-100">Manage {kind.toLowerCase()}s & ledgers</p>
+          </div>
+        </div>
+        <button
+          onClick={() => openForm(null)}
+          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#66B933] to-[#3B871A] text-white text-xs font-bold flex items-center gap-1 shadow-sm border border-white/25"
+        >
+          <Plus className="w-4 h-4" />
+          Add {kind}
+        </button>
+      </div>
+
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={`Search ${kind.toLowerCase()} by name, phone or address...`}
+          className="w-full pl-10 pr-4 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm"
+        />
+      </div>
+
+      <div className="space-y-2.5">
+        {filtered.map((party) => {
+          const outstanding = getPartyBalance(party.id);
+          const adv = isCustomer ? party.advanceBalance : party.advancePaid;
+          return (
+            <div
+              key={party.id}
+              className="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400">{party.code}</span>
+                  <h3 className="text-sm font-extrabold text-brand-navy">{party.name}</h3>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => openForm(party)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                    title="Edit"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Delete ${party.name}?`)) {
+                        isCustomer ? deleteCustomer(party.id) : deleteSupplier(party.id);
+                      }
+                    }}
+                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-600 space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{party.phone}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="truncate">{party.address}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div className="flex gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Outstanding</span>
+                    <span className={`font-extrabold tabular-nums ${outstanding > 0 ? 'text-rose-600' : 'text-[#266A15]'}`}>
+                      {formatCurrency(outstanding)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Advance</span>
+                    <span className="font-extrabold text-brand-navy tabular-nums">
+                      {formatCurrency(adv || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setLedgerParty(party);
+                    setView('ledger');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Ledger
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

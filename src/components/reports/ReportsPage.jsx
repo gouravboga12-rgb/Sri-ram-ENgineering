@@ -18,13 +18,13 @@ import {
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, isWithinDatePreset } from '../../utils/formatters';
 import { downloadCSV, printCurrentView } from '../../utils/exportUtils';
-import { ReportPreviewModal } from './ReportPreviewModal';
+import { ReportDetailPage } from './ReportDetailPage';
 
 export const ReportsPage = () => {
   const { sales, purchases, expenses, customers, suppliers, payments, showToast } = useApp();
   const [preset, setPreset] = useState('This Month');
   const [customRange, setCustomRange] = useState({ start: '2026-12-01', end: '2026-12-31' });
-  const [previewReport, setPreviewReport] = useState(null);
+  const [activeReport, setActiveReport] = useState(null);
 
   const filteredSales = useMemo(
     () => sales.filter((s) => isWithinDatePreset(s.date, preset, customRange)),
@@ -102,7 +102,7 @@ export const ReportsPage = () => {
       icon: ShoppingCart,
       bg: 'bg-[#EAF6E6] border-[#CBE7C3]',
       iconColor: 'text-[#3B871A]',
-      action: () => setPreviewReport('Sales Report'),
+      action: () => setActiveReport('Sales Report'),
     },
     {
       title: 'Purchase Report',
@@ -110,7 +110,7 @@ export const ReportsPage = () => {
       icon: Package,
       bg: 'bg-[#E8F2FC] border-[#C6DCF4]',
       iconColor: 'text-brand-navy',
-      action: () => setPreviewReport('Purchase Report'),
+      action: () => setActiveReport('Purchase Report'),
     },
     {
       title: 'Profit & Loss',
@@ -118,7 +118,7 @@ export const ReportsPage = () => {
       icon: Coins,
       bg: 'bg-[#F4EEFC] border-[#DFCEF5]',
       iconColor: 'text-purple-700',
-      action: () => setPreviewReport('Profit & Loss'),
+      action: () => setActiveReport('Profit & Loss'),
     },
     {
       title: 'Advance Report',
@@ -126,7 +126,7 @@ export const ReportsPage = () => {
       icon: HandCoins,
       bg: 'bg-[#FFF5E8] border-[#F4DBBA]',
       iconColor: 'text-amber-700',
-      action: () => setPreviewReport('Advance Report'),
+      action: () => setActiveReport('Advance Report'),
     },
     {
       title: 'Customer Report',
@@ -134,7 +134,7 @@ export const ReportsPage = () => {
       icon: Users,
       bg: 'bg-[#EAF6E6] border-[#CBE7C3]',
       iconColor: 'text-[#3B871A]',
-      action: () => setPreviewReport('Customer Report'),
+      action: () => setActiveReport('Customer Report'),
     },
     {
       title: 'Supplier Report',
@@ -142,7 +142,7 @@ export const ReportsPage = () => {
       icon: Truck,
       bg: 'bg-[#E8F2FC] border-[#C6DCF4]',
       iconColor: 'text-brand-navy',
-      action: () => setPreviewReport('Supplier Report'),
+      action: () => setActiveReport('Supplier Report'),
     },
   ];
 
@@ -151,6 +151,27 @@ export const ReportsPage = () => {
     { name: 'Sales Report', onExcel: exportSalesCSV },
     { name: 'Purchase Report', onExcel: exportPurchasesCSV },
   ];
+
+  if (activeReport) {
+    return (
+      <ReportDetailPage
+        reportType={activeReport}
+        preset={preset}
+        sales={filteredSales}
+        purchases={filteredPurchases}
+        expenses={filteredExpenses}
+        customers={customers}
+        suppliers={suppliers}
+        payments={payments}
+        onBack={() => setActiveReport(null)}
+        onExportExcel={() => {
+          if (activeReport === 'Purchase Report') exportPurchasesCSV();
+          else if (activeReport === 'Profit & Loss') exportPLCSV();
+          else exportSalesCSV();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -252,7 +273,28 @@ export const ReportsPage = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {reportCards.map((card) => {
             const Icon = card.icon;
-            return (
+            if (activeReport) {
+    return (
+      <ReportDetailPage
+        reportType={activeReport}
+        preset={preset}
+        sales={filteredSales}
+        purchases={filteredPurchases}
+        expenses={filteredExpenses}
+        customers={customers}
+        suppliers={suppliers}
+        payments={payments}
+        onBack={() => setActiveReport(null)}
+        onExportExcel={() => {
+          if (activeReport === 'Purchase Report') exportPurchasesCSV();
+          else if (activeReport === 'Profit & Loss') exportPLCSV();
+          else exportSalesCSV();
+        }}
+      />
+    );
+  }
+
+  return (
               <button
                 key={card.title}
                 onClick={card.action}
@@ -311,24 +353,6 @@ export const ReportsPage = () => {
           ))}
         </div>
       </div>
-
-      <ReportPreviewModal
-        isOpen={Boolean(previewReport)}
-        onClose={() => setPreviewReport(null)}
-        reportType={previewReport}
-        preset={preset}
-        sales={filteredSales}
-        purchases={filteredPurchases}
-        expenses={filteredExpenses}
-        customers={customers}
-        suppliers={suppliers}
-        payments={payments}
-        onExportExcel={() => {
-          if (previewReport === 'Purchase Report') exportPurchasesCSV();
-          else if (previewReport === 'Profit & Loss') exportPLCSV();
-          else exportSalesCSV();
-        }}
-      />
     </div>
   );
 };

@@ -69,12 +69,20 @@ export const Dashboard = ({
           </div>
         </div>
 
-        <button
-          onClick={() => onNavigate('inventory')}
-          className="px-3 py-1.5 rounded-xl bg-[#E8F2FC] text-brand-navy border border-[#C6DCF4] text-xs font-bold shrink-0 hover:brightness-95"
-        >
-          Inventory
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={() => onNavigate('inventory')}
+            className="px-2.5 py-1.5 rounded-xl bg-[#E8F2FC] text-brand-navy border border-[#C6DCF4] text-[11px] font-bold hover:brightness-95"
+          >
+            Inventory
+          </button>
+          <button
+            onClick={() => onNavigate('account-ledger')}
+            className="px-2.5 py-1.5 rounded-xl bg-[#EAF6E6] text-[#266A15] border border-[#CBE7C3] text-[11px] font-bold hover:brightness-95"
+          >
+            Account Ledger
+          </button>
+        </div>
       </div>
 
       {/* Quick Actions */}

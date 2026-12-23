@@ -126,6 +126,7 @@ export const AppProvider = ({ children }) => {
 
   // --- Customers ---
   const saveCustomer = (customer) => {
+    let saved = customer;
     setState((s) => {
       const exists = s.customers.some((c) => c.id === customer.id);
       if (exists) {
@@ -138,9 +139,11 @@ export const AppProvider = ({ children }) => {
         code: `CUST-${String(nextNum).padStart(3, '0')}`,
         advanceBalance: Number(customer.advanceBalance) || 0,
       };
+      saved = created;
       return { ...s, customers: [created, ...s.customers] };
     });
     showToast('Customer saved');
+    return saved;
   };
 
   const deleteCustomer = (id) => {
@@ -150,6 +153,7 @@ export const AppProvider = ({ children }) => {
 
   // --- Suppliers ---
   const saveSupplier = (supplier) => {
+    let saved = supplier;
     setState((s) => {
       const exists = s.suppliers.some((sup) => sup.id === supplier.id);
       if (exists) {
@@ -165,9 +169,11 @@ export const AppProvider = ({ children }) => {
         code: `SUP-${String(nextNum).padStart(3, '0')}`,
         advancePaid: Number(supplier.advancePaid) || 0,
       };
+      saved = created;
       return { ...s, suppliers: [created, ...s.suppliers] };
     });
     showToast('Supplier saved');
+    return saved;
   };
 
   const deleteSupplier = (id) => {
@@ -177,15 +183,18 @@ export const AppProvider = ({ children }) => {
 
   // --- Inventory Items ---
   const saveItem = (item) => {
+    let saved = item;
     setState((s) => {
       const exists = s.items.some((i) => i.id === item.id);
       if (exists) {
         return { ...s, items: s.items.map((i) => (i.id === item.id ? item : i)) };
       }
       const created = { ...item, id: `item-${Date.now()}` };
+      saved = created;
       return { ...s, items: [created, ...s.items] };
     });
     showToast('Product saved to inventory');
+    return saved;
   };
 
   const deleteItem = (id) => {
