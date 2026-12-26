@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, UserPlus } from 'lucide-react';
+import { Plus, Trash2, UserPlus, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { QuickPartyModal, QuickProductModal } from '../common/QuickAddModals';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, getTodayISO } from '../../utils/formatters';
 
@@ -12,7 +11,7 @@ export const SaleFormModal = ({
   openInvoiceOnSave = false,
   onInvoiceGenerated,
 }) => {
-  const { customers, items, saveSale } = useApp();
+  const { customers, items, saveSale, saveCustomer, saveItem } = useApp();
   const [customerId, setCustomerId] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
@@ -20,11 +19,26 @@ export const SaleFormModal = ({
   const [paidAmount, setPaidAmount] = useState(0);
   const [paymentMode, setPaymentMode] = useState('Cash');
 
-  const [quickCustOpen, setQuickCustOpen] = useState(false);
-  const [quickProdIdx, setQuickProdIdx] = useState(null);
+  // Inline Customer & Product creation (no stacked popups)
+  const [showInlineCust, setShowInlineCust] = useState(false);
+  const [inlineCust, setInlineCust] = useState({ name: '', phone: '', address: '', advance: 0 });
+  const [savingCust, setSavingCust] = useState(false);
+
+  const [inlineProdIdx, setInlineProdIdx] = useState(null);
+  const [inlineProd, setInlineProd] = useState({
+    name: '',
+    brand: 'NESA',
+    sku: '',
+    unit: 'pcs',
+    purchaseRate: '',
+    saleRate: '',
+  });
+  const [savingProd, setSavingProd] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    setShowInlineCust(false);
+    setInlineProdIdx(null);
     if (editingSale) {
       setCustomerId(editingSale.customerId);
       setDate(editingSale.date);
@@ -73,7 +87,7 @@ export const SaleFormModal = ({
 
   const handleSelectItem = (idx, val) => {
     if (val === '__ADD_NEW__') {
-      setQuickProdIdx(idx);
+      setInlineProdIdx(idx);
       return;
     }
     const found = items.find((it) => it.id === val);
@@ -83,11 +97,57 @@ export const SaleFormModal = ({
 
   const handleCustomerChange = (val) => {
     if (val === '__ADD_NEW__') {
-      setQuickCustOpen(true);
+      setShowInlineCust(true);
       return;
     }
+    setShowInlineCust(false);
     setCustomerId(val);
     setAdvanceAdjusted(0);
+  };
+
+  const handleSaveInlineCustomer = async () => {
+    if (!inlineCust.name.trim() || !inlineCust.phone.trim()) return;
+    try {
+      setSavingCust(true);
+      const saved = await saveCustomer({
+        ...inlineCust,
+        advanceBalance: Number(inlineCust.advance) || 0,
+      });
+      if (saved?.id) {
+        setCustomerId(saved.id);
+        setAdvanceAdjusted(0);
+      }
+      setInlineCust({ name: '', phone: '', address: '', advance: 0 });
+      setShowInlineCust(false);
+    } finally {
+      setSavingCust(false);
+    }
+  };
+
+  const handleSaveInlineProduct = async () => {
+    if (!inlineProd.name.trim() || inlineProdIdx === null) return;
+    try {
+      setSavingProd(true);
+      const saved = await saveItem({
+        ...inlineProd,
+        purchaseRate: Number(inlineProd.purchaseRate) || 0,
+        saleRate: Number(inlineProd.saleRate) || 0,
+        stockQty: 0,
+        minStock: 5,
+        imageUrl: '',
+      });
+      if (saved?.id) {
+        updateLine(inlineProdIdx, {
+          itemId: saved.id,
+          name: saved.name,
+          rate: saved.saleRate || 0,
+        });
+      }
+      setInlineProd({ name: '', brand: 'NESA', sku: '', unit: 'pcs', purchaseRate: '', saleRate: '' });
+      setInlineProdIdx(null);
+    } finally {
+      setSavingProd(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -110,240 +170,342 @@ export const SaleFormModal = ({
   };
 
   return (
-    <>
-      <Modal
-        isOpen={isOpen}
-        onClose={onClose}
-        title={editingSale ? `Edit Sale (${editingSale.invoiceNo})` : 'Add New Sale'}
-        maxWidth="max-w-2xl"
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Customer</label>
-              <div className="flex gap-1.5">
-                <select
-                  value={customerId}
-                  onChange={(e) => handleCustomerChange(e.target.value)}
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-                  required
-                >
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}{' '}
-                      {c.advanceBalance > 0 ? `(Adv: ${formatCurrency(c.advanceBalance)})` : ''}
-                    </option>
-                  ))}
-                  <option value="__ADD_NEW__">+ Add New Customer...</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setQuickCustOpen(true)}
-                  className="px-2.5 rounded-xl bg-blue-50 border border-blue-200 text-brand-navy hover:bg-blue-100 shrink-0"
-                  title="Add New Customer"
-                >
-                  <UserPlus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Sale Date</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-700">Items (Admin sets price)</label>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={editingSale ? `Edit Sale (${editingSale.invoiceNo})` : 'Add New Sale'}
+      maxWidth="max-w-2xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Customer</label>
+            <div className="flex gap-1.5">
+              <select
+                value={customerId}
+                onChange={(e) => handleCustomerChange(e.target.value)}
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                required={!showInlineCust}
+              >
+                {customers.length === 0 && <option value="">Select or add customer...</option>}
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{' '}
+                    {c.advanceBalance > 0 ? `(Adv: ${formatCurrency(c.advanceBalance)})` : ''}
+                  </option>
+                ))}
+                <option value="__ADD_NEW__">+ Add New Customer...</option>
+              </select>
               <button
                 type="button"
-                onClick={() =>
-                  setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
-                }
-                className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
+                onClick={() => setShowInlineCust((v) => !v)}
+                className={`px-2.5 rounded-xl border shrink-0 transition ${
+                  showInlineCust
+                    ? 'bg-brand-navy text-white border-brand-navy'
+                    : 'bg-blue-50 border-blue-200 text-brand-navy hover:bg-blue-100'
+                }`}
+                title="Add New Customer Inline"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Line
+                <UserPlus className="w-4 h-4" />
               </button>
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Sale Date</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+              required
+            />
+          </div>
+        </div>
 
-            {lines.map((line, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200/70"
+        {/* Inline Add Customer Card (No Stacked Pop-up) */}
+        {showInlineCust && (
+          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-brand-navy">New Customer Details</span>
+              <button
+                type="button"
+                onClick={() => setShowInlineCust(false)}
+                className="text-slate-400 hover:text-slate-700"
               >
-                <div className="col-span-12 sm:col-span-5">
-                  <select
-                    value={line.itemId}
-                    onChange={(e) => handleSelectItem(idx, e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
-                    required
-                  >
-                    <option value="">Select item...</option>
-                    {items.map((it) => (
-                      <option key={it.id} value={it.id}>
-                        {it.name} (Stock: {it.stockQty})
-                      </option>
-                    ))}
-                    <option value="__ADD_NEW__">+ Add New Product...</option>
-                  </select>
-                </div>
-                <div className="col-span-4 sm:col-span-2">
-                  <input
-                    type="number"
-                    min="1"
-                    value={line.qty}
-                    onChange={(e) => updateLine(idx, { qty: Number(e.target.value) })}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
-                    required
-                  />
-                </div>
-                <div className="col-span-4 sm:col-span-2">
-                  <input
-                    type="number"
-                    min="0"
-                    value={line.rate}
-                    onChange={(e) => updateLine(idx, { rate: Number(e.target.value) })}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
-                    required
-                  />
-                </div>
-                <div className="col-span-3 sm:col-span-2 text-right text-xs font-bold text-slate-800 tabular-nums">
-                  {formatCurrency(line.total)}
-                </div>
-                <div className="col-span-1 text-right">
-                  {lines.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}
-                      className="p-1 text-rose-500 hover:bg-rose-50 rounded"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={inlineCust.name}
+                onChange={(e) => setInlineCust((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Customer Name *"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                value={inlineCust.phone}
+                onChange={(e) => setInlineCust((f) => ({ ...f, phone: e.target.value }))}
+                placeholder="Phone Number *"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                value={inlineCust.address}
+                onChange={(e) => setInlineCust((f) => ({ ...f, address: e.target.value }))}
+                placeholder="Address (Optional)"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="number"
+                min="0"
+                value={inlineCust.advance}
+                onChange={(e) => setInlineCust((f) => ({ ...f, advance: e.target.value }))}
+                placeholder="Opening Advance (₹)"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowInlineCust(false)}
+                className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingCust || !inlineCust.name.trim() || !inlineCust.phone.trim()}
+                onClick={handleSaveInlineCustomer}
+                className="px-3.5 py-1 rounded-lg bg-brand-navy text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+                {savingCust ? 'Saving...' : 'Save & Select'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Items */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-700">Items (Admin sets price)</label>
+            <button
+              type="button"
+              onClick={() =>
+                setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+              }
+              className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Line
+            </button>
           </div>
 
-          <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between text-sm font-bold text-slate-900">
-              <span>Grand Total</span>
-              <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Adjust Advance (Avail: {formatCurrency(selectedCustomer?.advanceBalance || 0)})
-                </label>
+          {lines.map((line, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200/70"
+            >
+              <div className="col-span-12 sm:col-span-5">
+                <select
+                  value={line.itemId}
+                  onChange={(e) => handleSelectItem(idx, e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  required
+                >
+                  <option value="">Select item...</option>
+                  {items.map((it) => (
+                    <option key={it.id} value={it.id}>
+                      {it.name} (Stock: {it.stockQty})
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Product...</option>
+                </select>
+              </div>
+              <div className="col-span-4 sm:col-span-2">
+                <input
+                  type="number"
+                  min="1"
+                  value={line.qty}
+                  onChange={(e) => updateLine(idx, { qty: Number(e.target.value) })}
+                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  required
+                />
+              </div>
+              <div className="col-span-4 sm:col-span-2">
                 <input
                   type="number"
                   min="0"
-                  max={Math.min(grandTotal, selectedCustomer?.advanceBalance || 0)}
-                  value={advanceAdjusted}
-                  onChange={(e) => setAdvanceAdjusted(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
+                  value={line.rate}
+                  onChange={(e) => updateLine(idx, { rate: Number(e.target.value) })}
+                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  required
                 />
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Amount Paid Now (₹)
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min="0"
-                    max={grandTotal}
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
-                  />
+              <div className="col-span-3 sm:col-span-2 text-right text-xs font-bold text-slate-800 tabular-nums">
+                {formatCurrency(line.total)}
+              </div>
+              <div className="col-span-1 text-right">
+                {lines.length > 1 && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setPaidAmount(Math.max(0, grandTotal - Number(advanceAdjusted || 0)))
-                    }
-                    className="px-2.5 py-1 rounded-xl bg-emerald-100 text-brand-green-dark text-[11px] font-bold shrink-0"
+                    onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}
+                    className="p-1 text-rose-500 hover:bg-rose-50 rounded"
                   >
-                    Full
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                </div>
+                )}
               </div>
+            </div>
+          ))}
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Payment Mode
-                </label>
-                <select
-                  value={paymentMode}
-                  onChange={(e) => setPaymentMode(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white"
+          {/* Inline Add Product Card */}
+          {inlineProdIdx !== null && (
+            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#266A15]">New Product Details</span>
+                <button
+                  type="button"
+                  onClick={() => setInlineProdIdx(null)}
+                  className="text-slate-400 hover:text-slate-700"
                 >
-                  <option>Cash</option>
-                  <option>UPI / PhonePe</option>
-                  <option>Bank Transfer</option>
-                </select>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  value={inlineProd.name}
+                  onChange={(e) => setInlineProd((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Product Name *"
+                  className="col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+                <input
+                  type="text"
+                  value={inlineProd.brand}
+                  onChange={(e) => setInlineProd((f) => ({ ...f, brand: e.target.value }))}
+                  placeholder="Brand"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  value={inlineProd.saleRate}
+                  onChange={(e) => setInlineProd((f) => ({ ...f, saleRate: e.target.value }))}
+                  placeholder="Sale ₹"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInlineProdIdx(null)}
+                  className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingProd || !inlineProd.name.trim()}
+                  onClick={handleSaveInlineProduct}
+                  className="px-3.5 py-1 rounded-lg bg-[#3B871A] text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {savingProd ? 'Saving...' : 'Save & Select'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-3">
+          <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+            <span>Grand Total</span>
+            <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Adjust Advance (Avail: {formatCurrency(selectedCustomer?.advanceBalance || 0)})
+              </label>
+              <input
+                type="number"
+                min="0"
+                max={Math.min(grandTotal, selectedCustomer?.advanceBalance || 0)}
+                value={advanceAdjusted}
+                onChange={(e) => setAdvanceAdjusted(Number(e.target.value))}
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Amount Paid Now (₹)
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  max={grandTotal}
+                  value={paidAmount}
+                  onChange={(e) => setPaidAmount(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPaidAmount(Math.max(0, grandTotal - Number(advanceAdjusted || 0)))
+                  }
+                  className="px-2.5 py-1 rounded-xl bg-emerald-100 text-brand-green-dark text-[11px] font-bold shrink-0"
+                >
+                  Full
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs font-bold pt-1 border-t border-slate-200">
-              <span className="text-slate-600">Remaining Balance</span>
-              <span className={`tabular-nums ${balance > 0 ? 'text-rose-600' : 'text-brand-green'}`}>
-                {formatCurrency(balance)}
-              </span>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Payment Mode
+              </label>
+              <select
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white"
+              >
+                <option>Cash</option>
+                <option>UPI / PhonePe</option>
+                <option>Bank Transfer</option>
+              </select>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navy-dark text-white text-xs font-bold"
-            >
-              {editingSale ? 'Update Sale' : openInvoiceOnSave ? 'Save & Generate Invoice' : 'Save Sale'}
-            </button>
+          <div className="flex items-center justify-between text-xs font-bold pt-1 border-t border-slate-200">
+            <span className="text-slate-600">Remaining Balance</span>
+            <span className={`tabular-nums ${balance > 0 ? 'text-rose-600' : 'text-brand-green'}`}>
+              {formatCurrency(balance)}
+            </span>
           </div>
-        </form>
-      </Modal>
+        </div>
 
-      <QuickPartyModal
-        isOpen={quickCustOpen}
-        onClose={() => setQuickCustOpen(false)}
-        kind="Customer"
-        onCreated={(created) => {
-          if (created?.id) {
-            setCustomerId(created.id);
-            setAdvanceAdjusted(0);
-          }
-        }}
-      />
-
-      <QuickProductModal
-        isOpen={quickProdIdx !== null}
-        onClose={() => setQuickProdIdx(null)}
-        onCreated={(created) => {
-          if (created?.id && quickProdIdx !== null) {
-            updateLine(quickProdIdx, {
-              itemId: created.id,
-              name: created.name,
-              rate: created.saleRate || 0,
-            });
-          }
-        }}
-      />
-    </>
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!customerId}
+            className="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navy-dark text-white text-xs font-bold disabled:opacity-50"
+          >
+            {editingSale ? 'Update Sale' : openInvoiceOnSave ? 'Save & Generate Invoice' : 'Save Sale'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };
