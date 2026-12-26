@@ -9,14 +9,17 @@ const readJson = (name) =>
   JSON.parse(fs.readFileSync(path.join(__dirname, '../src/data', name), 'utf8'));
 
 export async function initDatabase() {
+  try {
+    const { rows: adminRows } = await pool.query('SELECT id FROM admin_users LIMIT 1');
+    if (adminRows.length > 0) {
+      return;
+    }
+  } catch {
+    // Table does not exist yet; proceed to create schema
+  }
+
   const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schemaSql);
-
-  const { rows: adminRows } = await pool.query('SELECT id FROM admin_users LIMIT 1');
-  if (adminRows.length > 0) {
-    console.log('Neon DB already initialized.');
-    return;
-  }
 
   const profile = readJson('businessProfile.json');
   const passwordHash = await bcrypt.hash('admin123', 10);
