@@ -12,9 +12,10 @@ export const LoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const ok = await login(username, password);
-    if (!ok) {
-      setError('Invalid credentials. Use admin / admin123.');
+    setError('');
+    const res = await login(username, password);
+    if (!res?.ok) {
+      setError(res?.error || 'Invalid credentials. Use admin / admin123.');
     }
   };
 

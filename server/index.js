@@ -805,13 +805,25 @@ app.delete('/api/expenses/:id', authMiddleware, async (req, res) => {
   }
 });
 
-initDatabase()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`Sri Rama Engineering API running on http://localhost:${PORT}`);
+let dbReadyPromise = null;
+export const ensureDbReady = () => {
+  if (!dbReadyPromise) {
+    dbReadyPromise = initDatabase();
+  }
+  return dbReadyPromise;
+};
+
+if (!process.env.VERCEL) {
+  ensureDbReady()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Sri Rama Engineering API running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to initialize Neon database:', err);
+      process.exit(1);
     });
-  })
-  .catch((err) => {
-    console.error('Failed to initialize Neon database:', err);
-    process.exit(1);
-  });
+}
+
+export default app;

@@ -62,9 +62,9 @@ export const AppProvider = ({ children }) => {
       setAuthToken(res.token);
       setIsAuthenticated(true);
       showToast('Welcome back, Prashanth Kumar');
-      return true;
-    } catch {
-      return false;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Login failed' };
     }
   };
 
