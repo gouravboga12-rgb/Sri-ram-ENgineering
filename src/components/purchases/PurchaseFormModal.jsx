@@ -62,8 +62,10 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
   }, [isOpen, editingPurchase]);
 
   const selectedSupplier = suppliers.find((s) => s.id === supplierId);
+  const availAdvance = Number(selectedSupplier?.advancePaid || 0);
   const grandTotal = lines.reduce((sum, l) => sum + Number(l.total || 0), 0);
-  const balance = Math.max(0, grandTotal - Number(advanceAdjusted || 0) - Number(paidAmount || 0));
+  const effectiveAdv = availAdvance > 0 ? Math.min(Number(advanceAdjusted) || 0, availAdvance, grandTotal) : 0;
+  const balance = Math.max(0, grandTotal - effectiveAdv - (Number(paidAmount) || 0));
 
   const updateLine = (idx, patch) => {
     setLines((prev) =>
@@ -150,7 +152,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
       supplierName: selectedSupplier?.name || 'Supplier',
       date,
       items: lines.filter((l) => l.name && l.qty > 0),
-      advanceAdjusted: Number(advanceAdjusted) || 0,
+      advanceAdjusted: effectiveAdv,
       paidAmount: Number(paidAmount) || 0,
     });
     onClose();
@@ -295,9 +297,10 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
           {lines.map((line, idx) => (
             <div
               key={idx}
-              className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200/70"
+              className="grid grid-cols-12 gap-2 items-end bg-slate-50 p-2.5 rounded-xl border border-slate-200/70"
             >
               <div className="col-span-12 sm:col-span-5">
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Item</span>
                 <select
                   value={line.itemId}
                   onChange={(e) => handleSelectItem(idx, e.target.value)}
@@ -314,29 +317,37 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                 </select>
               </div>
               <div className="col-span-4 sm:col-span-2">
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Qty</span>
                 <input
                   type="number"
                   min="1"
-                  value={line.qty}
-                  onChange={(e) => updateLine(idx, { qty: Number(e.target.value) })}
-                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  value={line.qty || ''}
+                  onChange={(e) =>
+                    updateLine(idx, { qty: e.target.value === '' ? 0 : Number(e.target.value) })
+                  }
+                  placeholder="1"
+                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums bg-white"
                   required
                 />
               </div>
               <div className="col-span-4 sm:col-span-2">
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Rate (₹)</span>
                 <input
                   type="number"
                   min="0"
-                  value={line.rate}
-                  onChange={(e) => updateLine(idx, { rate: Number(e.target.value) })}
-                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  value={line.rate || ''}
+                  onChange={(e) =>
+                    updateLine(idx, { rate: e.target.value === '' ? 0 : Number(e.target.value) })
+                  }
+                  placeholder="0"
+                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums bg-white"
                   required
                 />
               </div>
-              <div className="col-span-3 sm:col-span-2 text-right text-xs font-bold text-slate-800 tabular-nums">
+              <div className="col-span-3 sm:col-span-2 text-right pb-1.5 text-xs font-bold text-slate-800 tabular-nums">
                 {formatCurrency(line.total)}
               </div>
-              <div className="col-span-1 text-right">
+              <div className="col-span-1 text-right pb-1">
                 {lines.length > 1 && (
                   <button
                     type="button"
@@ -415,20 +426,29 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
             <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Adjust Supplier Advance (Avail: {formatCurrency(selectedSupplier?.advancePaid || 0)})
-              </label>
-              <input
-                type="number"
-                min="0"
-                max={Math.min(grandTotal, selectedSupplier?.advancePaid || 0)}
-                value={advanceAdjusted}
-                onChange={(e) => setAdvanceAdjusted(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
-              />
-            </div>
+          <div className={`grid grid-cols-1 ${availAdvance > 0 ? 'sm:grid-cols-2' : ''} gap-3`}>
+            {availAdvance > 0 && (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Use Previous Advance (Avail: {formatCurrency(availAdvance)})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max={Math.min(grandTotal, availAdvance)}
+                  value={advanceAdjusted || ''}
+                  onChange={(e) =>
+                    setAdvanceAdjusted(
+                      e.target.value === ''
+                        ? 0
+                        : Math.min(Number(e.target.value), availAdvance, grandTotal)
+                    )
+                  }
+                  placeholder="0"
+                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
+                />
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -439,15 +459,16 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                   type="number"
                   min="0"
                   max={grandTotal}
-                  value={paidAmount}
-                  onChange={(e) => setPaidAmount(Number(e.target.value))}
+                  value={paidAmount || ''}
+                  onChange={(e) =>
+                    setPaidAmount(e.target.value === '' ? 0 : Number(e.target.value))
+                  }
+                  placeholder="0"
                   className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white tabular-nums"
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    setPaidAmount(Math.max(0, grandTotal - Number(advanceAdjusted || 0)))
-                  }
+                  onClick={() => setPaidAmount(Math.max(0, grandTotal - effectiveAdv))}
                   className="px-2.5 py-1 rounded-xl bg-emerald-100 text-brand-green-dark text-[11px] font-bold shrink-0"
                 >
                   Full
