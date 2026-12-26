@@ -14,14 +14,16 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { uploadImageToCloudinary } from '../../utils/cloudinary';
 
 export const InventoryPage = () => {
-  const { items, stockMovements = [], saveItem, deleteItem, adjustStock } = useApp();
+  const { items, stockMovements = [], saveItem, deleteItem, adjustStock, showToast } = useApp();
   const [search, setSearch] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
   const [view, setView] = useState('list'); // 'list' | 'form' | 'ledger'
   const [editing, setEditing] = useState(null);
   const [ledgerItemId, setLedgerItemId] = useState(null);
+  const [uploadingImg, setUploadingImg] = useState(false);
   const [form, setForm] = useState({
     sku: '',
     name: '',
@@ -52,14 +54,19 @@ export const InventoryPage = () => {
     setView('form');
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((f) => ({ ...f, imageUrl: String(reader.result || '') }));
-    };
-    reader.readAsDataURL(file);
+    try {
+      setUploadingImg(true);
+      const url = await uploadImageToCloudinary(file);
+      setForm((f) => ({ ...f, imageUrl: url }));
+      showToast('Product photo uploaded');
+    } catch (err) {
+      showToast(err.message || 'Image upload failed', 'error');
+    } finally {
+      setUploadingImg(false);
+    }
   };
 
   const handleSave = (e) => {
@@ -137,11 +144,12 @@ export const InventoryPage = () => {
             <div className="flex-1">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-bold cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                Upload Product Photo
+                {uploadingImg ? 'Uploading...' : 'Upload Product Photo'}
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageUpload}
+                  disabled={uploadingImg}
                   className="hidden"
                 />
               </label>

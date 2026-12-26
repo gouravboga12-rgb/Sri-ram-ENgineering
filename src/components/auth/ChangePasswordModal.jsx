@@ -9,14 +9,14 @@ export const ChangePasswordModal = ({ isOpen, onClose }) => {
   const [confirmPwd, setConfirmPwd] = useState('');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     if (newPwd !== confirmPwd) {
       setError('New password and confirmation do not match.');
       return;
     }
-    const res = changePassword(currentPwd, newPwd);
+    const res = await changePassword(currentPwd, newPwd);
     if (!res.ok) {
       setError(res.error);
       return;

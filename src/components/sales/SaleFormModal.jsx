@@ -90,10 +90,10 @@ export const SaleFormModal = ({
     setAdvanceAdjusted(0);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!customerId || lines.length === 0) return;
-    const saved = saveSale({
+    const saved = await saveSale({
       ...(editingSale || {}),
       customerId,
       customerName: selectedCustomer?.name || 'Walk-in Customer',

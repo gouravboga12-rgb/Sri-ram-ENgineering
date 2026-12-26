@@ -6,12 +6,12 @@ export const QuickPartyModal = ({ isOpen, onClose, kind = 'Customer', onCreated 
   const { saveCustomer, saveSupplier } = useApp();
   const [form, setForm] = useState({ name: '', phone: '', address: '', advance: 0 });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const saved =
       kind === 'Customer'
-        ? saveCustomer({ ...form, advanceBalance: Number(form.advance) || 0 })
-        : saveSupplier({ ...form, advancePaid: Number(form.advance) || 0 });
+        ? await saveCustomer({ ...form, advanceBalance: Number(form.advance) || 0 })
+        : await saveSupplier({ ...form, advancePaid: Number(form.advance) || 0 });
     setForm({ name: '', phone: '', address: '', advance: 0 });
     onCreated?.(saved);
     onClose();
@@ -99,9 +99,9 @@ export const QuickProductModal = ({ isOpen, onClose, onCreated }) => {
     minStock: 5,
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const saved = saveItem({
+    const saved = await saveItem({
       ...form,
       purchaseRate: Number(form.purchaseRate) || 0,
       saleRate: Number(form.saleRate) || 0,

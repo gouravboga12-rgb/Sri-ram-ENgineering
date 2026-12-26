@@ -10,11 +10,11 @@ export const LoginPage = () => {
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    if (!login(username, password)) {
-      setError('Invalid credentials. Use admin / admin123 for the prototype.');
+    const ok = await login(username, password);
+    if (!ok) {
+      setError('Invalid credentials. Use admin / admin123.');
     }
   };
 
