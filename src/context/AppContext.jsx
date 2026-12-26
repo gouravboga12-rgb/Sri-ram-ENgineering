@@ -98,7 +98,15 @@ export const AppProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify(customer),
     });
-    await refreshAll();
+    setData((d) => {
+      const exists = d.customers.some((c) => c.id === saved.id);
+      return {
+        ...d,
+        customers: exists
+          ? d.customers.map((c) => (c.id === saved.id ? saved : c))
+          : [saved, ...d.customers],
+      };
+    });
     showToast('Customer saved');
     return saved;
   };
@@ -115,7 +123,15 @@ export const AppProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify(supplier),
     });
-    await refreshAll();
+    setData((d) => {
+      const exists = d.suppliers.some((s) => s.id === saved.id);
+      return {
+        ...d,
+        suppliers: exists
+          ? d.suppliers.map((s) => (s.id === saved.id ? saved : s))
+          : [saved, ...d.suppliers],
+      };
+    });
     showToast('Supplier saved');
     return saved;
   };
@@ -132,7 +148,15 @@ export const AppProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify(item),
     });
-    await refreshAll();
+    setData((d) => {
+      const exists = d.items.some((i) => i.id === saved.id);
+      return {
+        ...d,
+        items: exists
+          ? d.items.map((i) => (i.id === saved.id ? saved : i))
+          : [saved, ...d.items],
+      };
+    });
     showToast('Product saved to inventory');
     return saved;
   };
@@ -198,20 +222,31 @@ export const AppProvider = ({ children }) => {
 
   // --- Account Ledger ---
   const saveAccountEntry = async (entry) => {
-    await apiRequest('/account-entries', {
+    const saved = await apiRequest('/account-entries', {
       method: 'POST',
       body: JSON.stringify(entry),
     });
-    await refreshAll();
+    setData((d) => {
+      const exists = d.accountEntries.some((e) => e.id === saved.id);
+      return {
+        ...d,
+        accountEntries: exists
+          ? d.accountEntries.map((e) => (e.id === saved.id ? saved : e))
+          : [saved, ...d.accountEntries],
+      };
+    });
     showToast('Account entry saved');
   };
 
   const recordAccountInstallment = async (entryId, payment) => {
-    await apiRequest(`/account-entries/${entryId}/payments`, {
+    const updated = await apiRequest(`/account-entries/${entryId}/payments`, {
       method: 'POST',
       body: JSON.stringify(payment),
     });
-    await refreshAll();
+    setData((d) => ({
+      ...d,
+      accountEntries: d.accountEntries.map((e) => (e.id === updated.id ? updated : e)),
+    }));
     showToast(`Payment of ₹${Number(payment.amount).toLocaleString('en-IN')} recorded`);
   };
 
@@ -223,11 +258,11 @@ export const AppProvider = ({ children }) => {
 
   // --- Expenses ---
   const addExpense = async (expense) => {
-    await apiRequest('/expenses', {
+    const saved = await apiRequest('/expenses', {
       method: 'POST',
       body: JSON.stringify(expense),
     });
-    await refreshAll();
+    setData((d) => ({ ...d, expenses: [saved, ...d.expenses] }));
     showToast('Expense recorded');
   };
 
