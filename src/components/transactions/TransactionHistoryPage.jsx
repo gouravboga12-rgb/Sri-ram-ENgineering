@@ -9,7 +9,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO, compareNewestFirst } from '../../utils/formatters';
 import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
 import { StatusBadge } from '../common/StatusBadge';
 
@@ -62,6 +62,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
           .join(' | '),
         date: x.date,
         time: x.time,
+        createdAt: x.createdAt,
         amount: x.total,
         balance: x.balance,
         status: x.status,
@@ -81,6 +82,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
           .join(' | '),
         date: x.date,
         time: x.time,
+        createdAt: x.createdAt,
         amount: x.total,
         balance: x.balance,
         status: x.status,
@@ -98,6 +100,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
         detail: `${x.mode}${x.refBillNo && x.refBillNo !== '-' ? ` • Ref: ${x.refBillNo}` : ''}`,
         date: x.date,
         time: x.time,
+        createdAt: x.createdAt,
         amount: x.amount,
         balance: 0,
         status: 'Paid',
@@ -117,7 +120,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
 
     const combined = [...sRows, ...pRows, ...payRows]
       .filter((r) => typeFilter === 'All' || r.kind === typeFilter)
-      .sort((a, b) => (a.date < b.date ? 1 : -1));
+      .sort(compareNewestFirst);
 
     return {
       logs: combined,

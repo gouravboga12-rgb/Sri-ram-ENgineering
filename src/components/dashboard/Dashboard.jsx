@@ -10,9 +10,10 @@ import {
   Truck,
   ArrowRight,
   User,
+  HandCoins,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, compareNewestFirst } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const Dashboard = ({
@@ -23,7 +24,7 @@ export const Dashboard = ({
   onOpenGenerateInvoice,
   onOpenInvoice,
 }) => {
-  const { businessProfile, sales, purchases, customers, suppliers } = useApp();
+  const { businessProfile, sales, purchases, payments, customers, suppliers } = useApp();
 
   const recentTransactions = useMemo(() => {
     const sList = sales.map((s) => ({
@@ -32,6 +33,7 @@ export const Dashboard = ({
       ref: s.invoiceNo,
       party: `Customer: ${s.customerName}`,
       date: s.date,
+      createdAt: s.createdAt,
       amount: s.total,
       status: s.status,
       raw: s,
@@ -42,14 +44,26 @@ export const Dashboard = ({
       ref: p.billNo,
       party: `Supplier: ${p.supplierName}`,
       date: p.date,
+      createdAt: p.createdAt,
       amount: p.total,
       status: p.status,
       raw: p,
     }));
-    return [...sList, ...pList]
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
+    const payList = payments.map((pay) => ({
+      id: pay.id,
+      kind: pay.type === 'Advance' ? 'Advance' : 'Payment',
+      ref: pay.refBillNo && pay.refBillNo !== '-' ? pay.refBillNo : pay.mode,
+      party: `${pay.partyType}: ${pay.partyName}`,
+      date: pay.date,
+      createdAt: pay.createdAt,
+      amount: pay.amount,
+      status: 'Paid',
+      raw: pay,
+    }));
+    return [...sList, ...pList, ...payList]
+      .sort(compareNewestFirst)
       .slice(0, 6);
-  }, [sales, purchases]);
+  }, [sales, purchases, payments]);
 
   return (
     <div className="space-y-3.5">
@@ -146,7 +160,11 @@ export const Dashboard = ({
             <div
               key={tx.id}
               onClick={() =>
-                tx.kind === 'Sale' ? onOpenInvoice(tx.raw) : onNavigate('purchases')
+                tx.kind === 'Sale'
+                  ? onOpenInvoice(tx.raw)
+                  : tx.kind === 'Purchase'
+                  ? onNavigate('purchases')
+                  : onNavigate('payments')
               }
               className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 cursor-pointer transition"
             >
@@ -155,13 +173,17 @@ export const Dashboard = ({
                   className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
                     tx.kind === 'Sale'
                       ? 'bg-emerald-50 border-emerald-200 text-[#3B871A]'
-                      : 'bg-blue-50 border-blue-200 text-brand-navy'
+                      : tx.kind === 'Purchase'
+                      ? 'bg-blue-50 border-blue-200 text-brand-navy'
+                      : 'bg-purple-50 border-purple-200 text-purple-700'
                   }`}
                 >
                   {tx.kind === 'Sale' ? (
                     <ShoppingCart className="w-4 h-4" />
-                  ) : (
+                  ) : tx.kind === 'Purchase' ? (
                     <Truck className="w-4 h-4" />
+                  ) : (
+                    <HandCoins className="w-4 h-4" />
                   )}
                 </div>
                 <div className="min-w-0">

@@ -1,0 +1,303 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  Modal,
+  StyleSheet,
+  ScrollView,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { Bell, User, ArrowLeft, KeyRound, RotateCcw, LogOut, X } from 'lucide-react-native';
+import { useApp } from '../context/AppContext';
+import { COLORS } from '../theme/colors';
+import { formatCurrency } from '../utils/formatters';
+
+export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChangePassword }) => {
+  const { businessProfile, sales, purchases, logout, refreshAll } = useApp();
+  const [bellOpen, setBellOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const pendingSales = sales.filter((s) => s.status !== 'Paid');
+  const pendingPurchases = purchases.filter((p) => p.status !== 'Paid');
+  const alertCount = pendingSales.length + pendingPurchases.length;
+
+  return (
+    <View style={styles.header}>
+      {/* Curved green & navy wave in top-right matching web UI */}
+      <View style={styles.waveWrap} pointerEvents="none">
+        <Svg width={160} height={54} viewBox="0 0 200 70">
+          <Path d="M25,0 Q95,42 200,18 L200,0 Z" fill="#4C9A2A" />
+          <Path d="M60,0 Q125,34 200,10 L200,0 Z" fill="#0B3C78" />
+        </Svg>
+      </View>
+
+      <View style={styles.row}>
+        <View style={styles.left}>
+          {showBack && (
+            <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+              <ArrowLeft size={20} color={COLORS.navy} />
+            </TouchableOpacity>
+          )}
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <View style={styles.divider} />
+          <View>
+            <Text style={styles.title}>Sri Rama</Text>
+            <Text style={styles.title}>Engineering Stores</Text>
+          </View>
+        </View>
+
+        <View style={styles.right}>
+          <TouchableOpacity onPress={() => setBellOpen(true)} style={styles.iconCircle}>
+            <Bell size={16} color={COLORS.navy} />
+            {alertCount > 0 && <View style={styles.redDot} />}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setProfileOpen(true)} style={styles.iconCircle}>
+            <User size={16} color={COLORS.navy} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Notifications Modal */}
+      <Modal visible={bellOpen} transparent animationType="fade" onRequestClose={() => setBellOpen(false)}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setBellOpen(false)}>
+          <View style={styles.popoverCard}>
+            <View style={styles.popHeader}>
+              <Text style={styles.popTitle}>Pending Alerts ({alertCount})</Text>
+              <TouchableOpacity onPress={() => setBellOpen(false)}>
+                <X size={16} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 260 }}>
+              {pendingSales.slice(0, 5).map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={styles.alertRow}
+                  onPress={() => {
+                    setBellOpen(false);
+                    onNavigateTab?.('Sales');
+                  }}
+                >
+                  <Text style={styles.alertTitle}>
+                    {s.invoiceNo} • {s.customerName}
+                  </Text>
+                  <Text style={styles.alertDue}>Due: {formatCurrency(s.balance)}</Text>
+                </TouchableOpacity>
+              ))}
+              {pendingPurchases.slice(0, 5).map((p) => (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.alertRow}
+                  onPress={() => {
+                    setBellOpen(false);
+                    onNavigateTab?.('Purchases');
+                  }}
+                >
+                  <Text style={styles.alertTitle}>
+                    {p.billNo} • {p.supplierName}
+                  </Text>
+                  <Text style={[styles.alertDue, { color: '#B45309' }]}>
+                    Payable: {formatCurrency(p.balance)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+              {alertCount === 0 && <Text style={styles.emptyTxt}>All bills settled!</Text>}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Profile Menu Modal */}
+      <Modal visible={profileOpen} transparent animationType="fade" onRequestClose={() => setProfileOpen(false)}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setProfileOpen(false)}>
+          <View style={styles.popoverCard}>
+            <View style={styles.profHead}>
+              <Text style={styles.popTitle}>{businessProfile.proprietor}</Text>
+              <Text style={styles.profSub}>{businessProfile.phone}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.menuBtn}
+              onPress={() => {
+                setProfileOpen(false);
+                onOpenChangePassword?.();
+              }}
+            >
+              <KeyRound size={15} color={COLORS.textMuted} />
+              <Text style={styles.menuTxt}>Change Password</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.menuBtn}
+              onPress={() => {
+                setProfileOpen(false);
+                refreshAll();
+              }}
+            >
+              <RotateCcw size={15} color={COLORS.textMuted} />
+              <Text style={styles.menuTxt}>Sync Live Data</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.menuBtn}
+              onPress={() => {
+                setProfileOpen(false);
+                logout();
+              }}
+            >
+              <LogOut size={15} color={COLORS.roseText} />
+              <Text style={[styles.menuTxt, { color: COLORS.roseText, fontWeight: '700' }]}>
+                Logout
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  header: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    position: 'relative',
+  },
+  waveWrap: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  left: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  backBtn: {
+    padding: 4,
+    borderRadius: 8,
+  },
+  logo: {
+    width: 66,
+    height: 36,
+  },
+  divider: {
+    width: 1.5,
+    height: 26,
+    backgroundColor: '#CBD5E1',
+  },
+  title: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.navy,
+    lineHeight: 15,
+  },
+  right: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+  },
+  redDot: {
+    position: 'absolute',
+    top: 6,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.4)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-end',
+    paddingTop: 64,
+    paddingRight: 14,
+  },
+  popoverCard: {
+    width: 260,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    elevation: 8,
+  },
+  popHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  popTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  alertRow: {
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  alertTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  alertDue: {
+    fontSize: 11,
+    color: COLORS.roseText,
+    marginTop: 2,
+  },
+  emptyTxt: {
+    textAlign: 'center',
+    color: COLORS.textMuted,
+    fontSize: 12,
+    paddingVertical: 16,
+  },
+  profHead: {
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 4,
+  },
+  profSub: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 2,
+  },
+  menuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+  },
+  menuTxt: {
+    fontSize: 13,
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+});

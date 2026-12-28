@@ -1,0 +1,363 @@
+import React, { useState, useMemo } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import {
+  BarChart3,
+  Download,
+  ShoppingCart,
+  Package,
+  TrendingUp,
+  Hourglass,
+  Coins,
+  HandCoins,
+  Users,
+  Truck,
+  ChevronRight,
+  FileSpreadsheet,
+  FileText,
+} from 'lucide-react-native';
+import { useApp } from '../context/AppContext';
+import { COLORS } from '../theme/colors';
+import { formatCurrency, isWithinDatePreset } from '../utils/formatters';
+import {
+  buildTableReportHtml,
+  exportCsvAndShare,
+  exportHtmlToPdfAndShare,
+} from '../utils/mobileExport';
+
+export const ReportsScreen = ({ navigation }) => {
+  const { sales, purchases, expenses, customers, suppliers, showToast } = useApp();
+  const [preset, setPreset] = useState('This Month');
+
+  const filteredSales = useMemo(
+    () => sales.filter((s) => isWithinDatePreset(s.date, preset)),
+    [sales, preset]
+  );
+  const filteredPurchases = useMemo(
+    () => purchases.filter((p) => isWithinDatePreset(p.date, preset)),
+    [purchases, preset]
+  );
+  const filteredExpenses = useMemo(
+    () => expenses.filter((e) => isWithinDatePreset(e.date, preset)),
+    [expenses, preset]
+  );
+
+  const totalSales = filteredSales.reduce((s, x) => s + Number(x.total || 0), 0);
+  const totalPurchases = filteredPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
+  const totalExp = filteredExpenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const netProfit = totalSales - totalPurchases - totalExp;
+  const pendingAmt = filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0);
+
+  const exportSalesCsv = async () => {
+    await exportCsvAndShare(
+      `Sales_Report_${preset.replace(/\s+/g, '_')}`,
+      ['Invoice No', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status'],
+      filteredSales.map((s) => [
+        s.invoiceNo,
+        s.date,
+        s.customerName,
+        s.total,
+        Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+        s.balance,
+        s.status,
+      ])
+    );
+    showToast('Sales Report CSV ready');
+  };
+
+  const exportPurchasesCsv = async () => {
+    await exportCsvAndShare(
+      `Purchase_Report_${preset.replace(/\s+/g, '_')}`,
+      ['Bill No', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
+      filteredPurchases.map((p) => [
+        p.billNo,
+        p.date,
+        p.supplierName,
+        p.total,
+        Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
+        p.balance,
+        p.status,
+      ])
+    );
+    showToast('Purchase Report CSV ready');
+  };
+
+  const exportSummaryPdf = async (title = 'Business Summary Report') => {
+    const html = buildTableReportHtml({
+      title,
+      subtitle: `Period: ${preset}`,
+      summaryCards: [
+        { label: 'Total Sales', value: formatCurrency(totalSales) },
+        { label: 'Total Purchases', value: formatCurrency(totalPurchases) },
+        { label: 'Net Profit', value: formatCurrency(netProfit) },
+        { label: 'Pending', value: formatCurrency(pendingAmt) },
+      ],
+      headers: ['Metric', 'Value'],
+      rows: [
+        ['Total Sales', formatCurrency(totalSales)],
+        ['Total Purchases', formatCurrency(totalPurchases)],
+        ['Operating Expenses', formatCurrency(totalExp)],
+        ['Net Profit', formatCurrency(netProfit)],
+        ['Pending Receivables', formatCurrency(pendingAmt)],
+      ],
+    });
+    await exportHtmlToPdfAndShare(html, `${title.replace(/\s+/g, '_')}.pdf`);
+  };
+
+  const reportCards = [
+    {
+      title: 'Sales Report',
+      desc: 'Sales summary & items',
+      icon: ShoppingCart,
+      bg: COLORS.greenSoftBg,
+      border: COLORS.greenSoftBorder,
+      color: COLORS.greenActive,
+    },
+    {
+      title: 'Purchase Report',
+      desc: 'Purchase summary & dues',
+      icon: Package,
+      bg: COLORS.blueSoftBg,
+      border: COLORS.blueSoftBorder,
+      color: COLORS.navy,
+    },
+    {
+      title: 'Profit & Loss',
+      desc: 'Income, cost & net profit',
+      icon: Coins,
+      bg: COLORS.purpleSoftBg,
+      border: COLORS.purpleSoftBorder,
+      color: COLORS.purpleText,
+    },
+    {
+      title: 'Advance Report',
+      desc: 'Customer & supplier adv.',
+      icon: HandCoins,
+      bg: COLORS.amberSoftBg,
+      border: COLORS.amberSoftBorder,
+      color: COLORS.amberText,
+    },
+    {
+      title: 'Customer Report',
+      desc: `${customers.length} customers & dues`,
+      icon: Users,
+      bg: COLORS.greenSoftBg,
+      border: COLORS.greenSoftBorder,
+      color: COLORS.greenActive,
+    },
+    {
+      title: 'Supplier Report',
+      desc: `${suppliers.length} suppliers & dues`,
+      icon: Truck,
+      bg: COLORS.blueSoftBg,
+      border: COLORS.blueSoftBorder,
+      color: COLORS.navy,
+    },
+  ];
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.banner}>
+        <View style={styles.bannerLeft}>
+          <BarChart3 size={22} color="#FFFFFF" />
+          <View>
+            <Text style={styles.bannerTitle}>Reports</Text>
+            <Text style={styles.bannerSub}>View, analyse & download reports</Text>
+          </View>
+        </View>
+        <TouchableOpacity onPress={() => exportSummaryPdf()} style={styles.expBtn}>
+          <Download size={14} color={COLORS.greenActive} />
+          <Text style={styles.expBtnTxt}>Export</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.body}>
+        <View style={styles.pillsRow}>
+          {['Today', 'This Week', 'This Month', 'This Year'].map((p) => {
+            const active = preset === p;
+            return (
+              <TouchableOpacity
+                key={p}
+                onPress={() => setPreset(p)}
+                style={[styles.pill, active && styles.pillActive]}
+              >
+                <Text style={[styles.pillTxt, active && styles.pillTxtActive]}>{p}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.kpiGrid}>
+          <View style={[styles.kpiCard, { backgroundColor: COLORS.blueSoftBg, borderColor: COLORS.blueSoftBorder }]}>
+            <ShoppingCart size={16} color={COLORS.navy} />
+            <Text style={styles.kpiLbl}>Sales</Text>
+            <Text style={[styles.kpiVal, { color: COLORS.navy }]}>{formatCurrency(totalSales)}</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: COLORS.amberSoftBg, borderColor: COLORS.amberSoftBorder }]}>
+            <Package size={16} color={COLORS.amberText} />
+            <Text style={styles.kpiLbl}>Purchases</Text>
+            <Text style={[styles.kpiVal, { color: COLORS.amberText }]}>{formatCurrency(totalPurchases)}</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
+            <TrendingUp size={16} color={COLORS.greenActive} />
+            <Text style={styles.kpiLbl}>Net Profit</Text>
+            <Text style={[styles.kpiVal, { color: COLORS.greenDark }]}>{formatCurrency(netProfit)}</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: COLORS.roseSoftBg, borderColor: COLORS.roseSoftBorder }]}>
+            <Hourglass size={16} color={COLORS.roseText} />
+            <Text style={styles.kpiLbl}>Pending</Text>
+            <Text style={[styles.kpiVal, { color: COLORS.roseText }]}>{formatCurrency(pendingAmt)}</Text>
+          </View>
+        </View>
+
+        <Text style={styles.secTitle}>Available Reports</Text>
+        <View style={styles.cardsGrid}>
+          {reportCards.map((c) => {
+            const Icon = c.icon;
+            return (
+              <TouchableOpacity
+                key={c.title}
+                onPress={() =>
+                  navigation.navigate('ReportDetail', { reportType: c.title, initialPreset: preset })
+                }
+                style={[styles.repCard, { backgroundColor: c.bg, borderColor: c.border }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Icon size={20} color={c.color} />
+                  <Text style={styles.repTitle}>{c.title}</Text>
+                  <Text style={styles.repDesc}>{c.desc}</Text>
+                </View>
+                <ChevronRight size={16} color={COLORS.textLight} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.secTitle}>Quick Downloads</Text>
+        <View style={styles.recBox}>
+          {[
+            { name: 'Sales Report', onCsv: exportSalesCsv },
+            { name: 'Purchase Report', onCsv: exportPurchasesCsv },
+          ].map((r, idx) => (
+            <View key={r.name} style={[styles.recRow, idx > 0 && styles.recBorder]}>
+              <View style={styles.recLeft}>
+                <FileText size={18} color={COLORS.roseText} />
+                <View>
+                  <Text style={styles.recTitle}>{r.name}</Text>
+                  <Text style={styles.recSub}>Period: {preset}</Text>
+                </View>
+              </View>
+              <View style={styles.recBtns}>
+                <TouchableOpacity onPress={() => exportSummaryPdf(r.name)} style={styles.pdfBtn}>
+                  <Download size={12} color={COLORS.roseText} />
+                  <Text style={styles.pdfTxt}>PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={r.onCsv} style={styles.csvBtn}>
+                  <FileSpreadsheet size={12} color={COLORS.greenDark} />
+                  <Text style={styles.csvTxt}>Excel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  banner: {
+    backgroundColor: COLORS.navyDark,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bannerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bannerTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  bannerSub: { color: '#DBEAFE', fontSize: 11 },
+  expBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  expBtnTxt: { fontSize: 12, fontWeight: '800', color: COLORS.navy },
+  body: { padding: 12, gap: 12, paddingBottom: 24 },
+  pillsRow: { flexDirection: 'row', gap: 6 },
+  pill: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+  },
+  pillActive: { backgroundColor: COLORS.greenActive, borderColor: COLORS.greenActive },
+  pillTxt: { fontSize: 10.5, fontWeight: '700', color: COLORS.text },
+  pillTxtActive: { color: '#FFFFFF' },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  kpiCard: { width: '48.8%', borderRadius: 12, borderWidth: 1, padding: 10 },
+  kpiLbl: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+  kpiVal: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+  secTitle: { fontSize: 14, fontWeight: '800', color: COLORS.navy },
+  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  repCard: {
+    width: '48.8%',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  repTitle: { fontSize: 12.5, fontWeight: '800', color: COLORS.navy, marginTop: 6 },
+  repDesc: { fontSize: 10, color: COLORS.textMuted, marginTop: 2 },
+  recBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  recRow: {
+    padding: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  recBorder: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  recLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recTitle: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  recSub: { fontSize: 10, color: COLORS.textMuted },
+  recBtns: { flexDirection: 'row', gap: 6 },
+  pdfBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  pdfTxt: { fontSize: 11, fontWeight: '700', color: COLORS.roseText },
+  csvBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  csvTxt: { fontSize: 11, fontWeight: '700', color: COLORS.greenDark },
+});

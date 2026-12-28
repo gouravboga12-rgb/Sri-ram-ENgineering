@@ -23,7 +23,7 @@ export const PurchasesList = ({
   onOpenPurchaseDetail,
   onRecordBillPayment,
 }) => {
-  const { purchases, deletePurchase } = useApp();
+  const { purchases, payments, deletePurchase } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -161,6 +161,9 @@ export const PurchasesList = ({
       <div className="space-y-2.5">
         {paginated.map((pur) => {
           const settled = Number(pur.paidAmount || 0) + Number(pur.advanceAdjusted || 0);
+          const surplusAdv = payments
+            .filter((p) => p.refBillId === pur.id && p.partyType === 'Supplier' && p.type === 'Advance')
+            .reduce((s, p) => s + Number(p.amount || 0), 0);
           const isExpanded = expandedId === pur.id;
           return (
             <div
@@ -265,6 +268,22 @@ export const PurchasesList = ({
                   </span>
                 </div>
               </div>
+
+              {/* Explicit Advance Breakdown Pills */}
+              {(Number(pur.advanceAdjusted || 0) > 0 || surplusAdv > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Number(pur.advanceAdjusted || 0) > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 tabular-nums">
+                      Adv Used: {formatCurrency(pur.advanceAdjusted)} • Cash Paid: {formatCurrency(pur.paidAmount)}
+                    </span>
+                  )}
+                  {surplusAdv > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-brand-navy border border-blue-200 tabular-nums">
+                      + {formatCurrency(surplusAdv)} Credited to Supplier Advance
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Expandable Products Breakdown */}
               {isExpanded && (

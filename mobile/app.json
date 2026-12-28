@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Sri Rama Engineering Stores",
+    "slug": "sri-rama-engineering-stores",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.srirama.engineeringstores"
+    },
+    "android": {
+      "package": "com.srirama.engineeringstores",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Sri Rama Engineering Stores to pick product photos.",
+          "cameraPermission": "Allow Sri Rama Engineering Stores to take product photos."
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "apiBaseUrl": "https://sri-ram-e-ngineering.vercel.app/api",
+      "cloudinaryCloudName": "iktgftqh",
+      "cloudinaryUploadPreset": "sri_rama_products",
+      "eas": {
+        "projectId": "a07b0115-fa3e-44f0-afb4-e35dba645e93"
+      }
+    }
+  }
+}

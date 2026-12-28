@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS admin_users (
   phone TEXT,
   email TEXT,
   address TEXT,
+  reset_otp_hash TEXT,
+  reset_otp_expires TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

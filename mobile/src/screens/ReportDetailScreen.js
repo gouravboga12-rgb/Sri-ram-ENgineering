@@ -1,0 +1,543 @@
+import React, { useState, useMemo } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
+import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react-native';
+import { useApp } from '../context/AppContext';
+import { COLORS } from '../theme/colors';
+import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { StatusBadge } from '../components/StatusBadge';
+import { DateField } from '../components/DateField';
+import {
+  buildTableReportHtml,
+  exportCsvAndShare,
+  exportHtmlToPdfAndShare,
+} from '../utils/mobileExport';
+
+const DATE_MODES = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Single', 'Custom'];
+
+export const ReportDetailScreen = ({ route, navigation }) => {
+  const { reportType = 'Sales Report', initialPreset } = route.params || {};
+  const { sales, purchases, expenses, customers, suppliers, payments, showToast } = useApp();
+
+  const [dateMode, setDateMode] = useState(
+    initialPreset === 'Today' || initialPreset === 'This Week' || initialPreset === 'This Month'
+      ? initialPreset
+      : 'All'
+  );
+  const [singleDate, setSingleDate] = useState(getTodayISO());
+  const [fromDate, setFromDate] = useState('2026-12-01');
+  const [toDate, setToDate] = useState(getTodayISO());
+  const [busyPdf, setBusyPdf] = useState(false);
+
+  const dateBounds = useMemo(() => {
+    const today = getTodayISO();
+    const ref = new Date(today + 'T00:00:00');
+    if (dateMode === 'Today') return { start: today, end: today };
+    if (dateMode === 'Yesterday') {
+      const y = new Date(ref);
+      y.setDate(ref.getDate() - 1);
+      const yStr = y.toISOString().split('T')[0];
+      return { start: yStr, end: yStr };
+    }
+    if (dateMode === 'This Week') {
+      const w = new Date(ref);
+      w.setDate(ref.getDate() - 7);
+      return { start: w.toISOString().split('T')[0], end: today };
+    }
+    if (dateMode === 'This Month') {
+      return { start: `${today.slice(0, 7)}-01`, end: today };
+    }
+    if (dateMode === 'Single') return { start: singleDate, end: singleDate };
+    if (dateMode === 'Custom') {
+      return { start: fromDate || '2000-01-01', end: toDate || '2099-12-31' };
+    }
+    return { start: '2000-01-01', end: '2099-12-31' };
+  }, [dateMode, singleDate, fromDate, toDate]);
+
+  const inRange = (d) => d >= dateBounds.start && d <= dateBounds.end;
+
+  const filteredSales = useMemo(() => sales.filter((s) => inRange(s.date)), [sales, dateBounds]);
+  const filteredPurchases = useMemo(
+    () => purchases.filter((p) => inRange(p.date)),
+    [purchases, dateBounds]
+  );
+  const filteredExpenses = useMemo(
+    () => expenses.filter((e) => inRange(e.date)),
+    [expenses, dateBounds]
+  );
+  const filteredPayments = useMemo(
+    () => payments.filter((p) => inRange(p.date)),
+    [payments, dateBounds]
+  );
+
+  const buildRows = () => {
+    if (reportType === 'Profit & Loss') {
+      const rev = filteredSales.reduce((a, b) => a + Number(b.total || 0), 0);
+      const cogs = filteredPurchases.reduce((a, b) => a + Number(b.total || 0), 0);
+      const exp = filteredExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+      return [
+        { id: 'r1', left: 'Total Sales Revenue', sub: `${filteredSales.length} invoices`, right: formatCurrency(rev) },
+        { id: 'r2', left: 'Total Purchases (COGS)', sub: `${filteredPurchases.length} bills`, right: `- ${formatCurrency(cogs)}` },
+        { id: 'r3', left: 'Operating Expenses', sub: `${filteredExpenses.length} entries`, right: `- ${formatCurrency(exp)}` },
+        { id: 'r4', left: 'Net Profit / Loss', sub: `Filter: ${dateMode}`, right: formatCurrency(rev - cogs - exp) },
+      ];
+    }
+    if (reportType === 'Advance Report') {
+      return filteredPayments
+        .filter((p) => p.type === 'Advance')
+        .map((p) => ({
+          id: p.id,
+          left: `${p.partyType}: ${p.partyName}`,
+          sub: `${formatDate(p.date)} • ${p.mode}`,
+          right: formatCurrency(p.amount),
+        }));
+    }
+    if (reportType === 'Customer Report') {
+      return customers.map((c) => {
+        const due = filteredSales
+          .filter((s) => s.customerId === c.id)
+          .reduce((sum, s) => sum + Number(s.balance || 0), 0);
+        return {
+          id: c.id,
+          left: c.name,
+          sub: `${c.phone} • Adv: ${formatCurrency(c.advanceBalance || 0)}`,
+          right: `Due: ${formatCurrency(due)}`,
+        };
+      });
+    }
+    return suppliers.map((sup) => {
+      const due = filteredPurchases
+        .filter((p) => p.supplierId === sup.id)
+        .reduce((sum, p) => sum + Number(p.balance || 0), 0);
+      return {
+        id: sup.id,
+        left: sup.name,
+        sub: `${sup.phone} • Adv: ${formatCurrency(sup.advancePaid || 0)}`,
+        right: `Due: ${formatCurrency(due)}`,
+      };
+    });
+  };
+
+  const isSales = reportType === 'Sales Report';
+  const isPurchase = reportType === 'Purchase Report';
+
+  const summaryStats = isSales
+    ? {
+        aLabel: 'Total Sales',
+        aVal: filteredSales.reduce((s, x) => s + Number(x.total || 0), 0),
+        bLabel: 'Received',
+        bVal: filteredSales.reduce(
+          (s, x) => s + Number(x.paidAmount || 0) + Number(x.advanceAdjusted || 0),
+          0
+        ),
+        cLabel: 'Pending',
+        cVal: filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0),
+      }
+    : isPurchase
+    ? {
+        aLabel: 'Total Purchases',
+        aVal: filteredPurchases.reduce((s, x) => s + Number(x.total || 0), 0),
+        bLabel: 'Paid',
+        bVal: filteredPurchases.reduce(
+          (s, x) => s + Number(x.paidAmount || 0) + Number(x.advanceAdjusted || 0),
+          0
+        ),
+        cLabel: 'Pending',
+        cVal: filteredPurchases.reduce((s, x) => s + Number(x.balance || 0), 0),
+      }
+    : null;
+
+  const handleDownloadPdf = async () => {
+    if (busyPdf) return;
+    try {
+      setBusyPdf(true);
+      let headers = [];
+      let rows = [];
+      const cards = summaryStats
+        ? [
+            { label: summaryStats.aLabel, value: formatCurrency(summaryStats.aVal) },
+            { label: summaryStats.bLabel, value: formatCurrency(summaryStats.bVal) },
+            { label: summaryStats.cLabel, value: formatCurrency(summaryStats.cVal) },
+          ]
+        : [];
+
+      if (isSales) {
+        headers = ['Invoice', 'Date', 'Customer', 'Items', 'Paid', 'Balance', 'Total'];
+        rows = filteredSales.map((s) => [
+          s.invoiceNo,
+          formatDate(s.date),
+          s.customerName,
+          (s.items || []).map((i) => `${i.name} (${i.qty})`).join(', '),
+          formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0)),
+          formatCurrency(s.balance),
+          formatCurrency(s.total),
+        ]);
+      } else if (isPurchase) {
+        headers = ['Bill No', 'Date', 'Supplier', 'Items', 'Paid', 'Balance', 'Total'];
+        rows = filteredPurchases.map((p) => [
+          p.billNo,
+          formatDate(p.date),
+          p.supplierName,
+          (p.items || []).map((i) => `${i.name} (${i.qty})`).join(', '),
+          formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0)),
+          formatCurrency(p.balance),
+          formatCurrency(p.total),
+        ]);
+      } else {
+        headers = ['Particulars', 'Details', 'Amount'];
+        rows = buildRows().map((r) => [r.left, r.sub, r.right]);
+      }
+
+      const html = buildTableReportHtml({
+        title: reportType,
+        subtitle: `Filter: ${dateMode}`,
+        summaryCards: cards,
+        headers,
+        rows,
+      });
+      await exportHtmlToPdfAndShare(html, `${reportType.replace(/\s+/g, '_')}_${dateMode}.pdf`);
+      showToast(`${reportType} PDF ready`);
+    } catch (err) {
+      showToast(err.message || 'PDF export failed', 'error');
+    } finally {
+      setBusyPdf(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      if (isSales) {
+        await exportCsvAndShare(
+          `Sales_Report_${dateMode}`,
+          ['Invoice No', 'Date', 'Customer', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+          filteredSales.map((s) => [
+            s.invoiceNo,
+            s.date,
+            s.customerName,
+            (s.items || []).map((i) => `${i.name} (${i.qty})`).join('; '),
+            s.total,
+            Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+            s.balance,
+            s.status,
+          ])
+        );
+      } else if (isPurchase) {
+        await exportCsvAndShare(
+          `Purchase_Report_${dateMode}`,
+          ['Bill No', 'Date', 'Supplier', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+          filteredPurchases.map((p) => [
+            p.billNo,
+            p.date,
+            p.supplierName,
+            (p.items || []).map((i) => `${i.name} (${i.qty})`).join('; '),
+            p.total,
+            Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
+            p.balance,
+            p.status,
+          ])
+        );
+      } else {
+        await exportCsvAndShare(
+          `${reportType.replace(/\s+/g, '_')}_${dateMode}`,
+          ['Item', 'Details', 'Amount'],
+          buildRows().map((r) => [r.left, r.sub, r.right])
+        );
+      }
+      showToast(`${reportType} Excel/CSV ready`);
+    } catch (err) {
+      showToast(err.message || 'Export failed', 'error');
+    }
+  };
+
+  return (
+    <View style={styles.root}>
+      {/* Banner */}
+      <View style={styles.banner}>
+        <View style={styles.bannerLeft}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <ArrowLeft size={19} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>
+              {reportType}
+            </Text>
+            <Text style={styles.bannerSub}>Filter: {dateMode}</Text>
+          </View>
+        </View>
+        <View style={styles.actionBtns}>
+          <TouchableOpacity
+            onPress={handleDownloadPdf}
+            disabled={busyPdf}
+            style={styles.pdfBtn}
+          >
+            <Download size={13} color={COLORS.roseText} />
+            <Text style={styles.pdfBtnTxt}>{busyPdf ? '...' : 'PDF'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleExportExcel} style={styles.excelBtn}>
+            <FileSpreadsheet size={13} color="#FFFFFF" />
+            <Text style={styles.excelBtnTxt}>Excel</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.body}>
+        {/* Date-Wise Filter Bar */}
+        <View style={styles.filterWrap}>
+          {DATE_MODES.map((m) => (
+            <TouchableOpacity
+              key={m}
+              onPress={() => setDateMode(m)}
+              style={[styles.filterPill, dateMode === m && styles.filterPillActive]}
+            >
+              {(m === 'Single' || m === 'Custom') && (
+                <Calendar size={11} color={dateMode === m ? '#FFFFFF' : COLORS.textMuted} />
+              )}
+              <Text
+                style={[styles.filterTxt, dateMode === m && styles.filterTxtActive]}
+              >
+                {m === 'Single' ? 'Pick Date' : m}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {dateMode === 'Single' && (
+          <View style={styles.dateBox}>
+            <Text style={styles.dateLabel}>Date:</Text>
+            <DateField value={singleDate} onChange={setSingleDate} style={{ flex: 1 }} />
+          </View>
+        )}
+
+        {dateMode === 'Custom' && (
+          <View style={styles.dateBox}>
+            <DateField value={fromDate} onChange={setFromDate} style={{ flex: 1 }} />
+            <Text style={styles.dateTo}>to</Text>
+            <DateField value={toDate} onChange={setToDate} style={{ flex: 1 }} />
+          </View>
+        )}
+
+        {/* Summary Strip */}
+        {summaryStats && (
+          <View style={styles.summaryRow}>
+            <View style={[styles.summaryBox, { backgroundColor: COLORS.blueSoftBg, borderColor: COLORS.blueSoftBorder }]}>
+              <Text style={styles.sumLabel}>{summaryStats.aLabel}</Text>
+              <Text style={[styles.sumVal, { color: COLORS.navy }]} numberOfLines={1}>
+                {formatCurrency(summaryStats.aVal)}
+              </Text>
+            </View>
+            <View style={[styles.summaryBox, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
+              <Text style={styles.sumLabel}>{summaryStats.bLabel}</Text>
+              <Text style={[styles.sumVal, { color: COLORS.greenDark }]} numberOfLines={1}>
+                {formatCurrency(summaryStats.bVal)}
+              </Text>
+            </View>
+            <View style={[styles.summaryBox, { backgroundColor: COLORS.amberSoftBg, borderColor: COLORS.amberSoftBorder }]}>
+              <Text style={styles.sumLabel}>{summaryStats.cLabel}</Text>
+              <Text style={[styles.sumVal, { color: COLORS.amberText }]} numberOfLines={1}>
+                {formatCurrency(summaryStats.cVal)}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* Sales Rows */}
+        {isSales && (
+          <View style={styles.listCard}>
+            {filteredSales.map((s, idx) => (
+              <View key={s.id} style={[styles.rowCard, idx > 0 && styles.divider]}>
+                <View style={styles.rowTop}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {s.invoiceNo} • {s.customerName}
+                  </Text>
+                  <StatusBadge status={s.status} />
+                </View>
+                <Text style={styles.rowSub}>
+                  {formatDate(s.date)} • {(s.items || []).map((i) => `${i.name} (${i.qty})`).join(', ')}
+                </Text>
+                <View style={styles.rowBottom}>
+                  <Text style={styles.rowMeta}>
+                    Paid:{' '}
+                    <Text style={{ color: COLORS.greenDark, fontWeight: '800' }}>
+                      {formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0))}
+                    </Text>
+                  </Text>
+                  <Text style={styles.rowMeta}>
+                    Bal:{' '}
+                    <Text style={{ color: COLORS.roseText, fontWeight: '800' }}>
+                      {formatCurrency(s.balance)}
+                    </Text>
+                  </Text>
+                  <Text style={styles.rowTotal}>{formatCurrency(s.total)}</Text>
+                </View>
+              </View>
+            ))}
+            {filteredSales.length === 0 && (
+              <Text style={styles.emptyTxt}>No sales in this date range.</Text>
+            )}
+          </View>
+        )}
+
+        {/* Purchase Rows */}
+        {isPurchase && (
+          <View style={styles.listCard}>
+            {filteredPurchases.map((p, idx) => (
+              <View key={p.id} style={[styles.rowCard, idx > 0 && styles.divider]}>
+                <View style={styles.rowTop}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {p.billNo} • {p.supplierName}
+                  </Text>
+                  <StatusBadge status={p.status} />
+                </View>
+                <Text style={styles.rowSub}>
+                  {formatDate(p.date)} • {(p.items || []).map((i) => `${i.name} (${i.qty})`).join(', ')}
+                </Text>
+                <View style={styles.rowBottom}>
+                  <Text style={styles.rowMeta}>
+                    Paid:{' '}
+                    <Text style={{ color: COLORS.greenDark, fontWeight: '800' }}>
+                      {formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0))}
+                    </Text>
+                  </Text>
+                  <Text style={styles.rowMeta}>
+                    Bal:{' '}
+                    <Text style={{ color: COLORS.roseText, fontWeight: '800' }}>
+                      {formatCurrency(p.balance)}
+                    </Text>
+                  </Text>
+                  <Text style={styles.rowTotal}>{formatCurrency(p.total)}</Text>
+                </View>
+              </View>
+            ))}
+            {filteredPurchases.length === 0 && (
+              <Text style={styles.emptyTxt}>No purchases in this date range.</Text>
+            )}
+          </View>
+        )}
+
+        {/* Other Report Types */}
+        {!isSales && !isPurchase && (
+          <View style={styles.listCard}>
+            {buildRows().map((r, idx) => (
+              <View key={r.id} style={[styles.otherRow, idx > 0 && styles.divider]}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={styles.otherTitle}>{r.left}</Text>
+                  <Text style={styles.otherSub}>{r.sub}</Text>
+                </View>
+                <Text style={styles.otherVal}>{r.right}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  banner: {
+    backgroundColor: COLORS.navy,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bannerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  backBtn: {
+    padding: 7,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
+  actionBtns: { flexDirection: 'row', gap: 6 },
+  pdfBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pdfBtnTxt: { color: COLORS.roseText, fontSize: 11.5, fontWeight: '800' },
+  excelBtn: {
+    backgroundColor: COLORS.greenBright,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  excelBtnTxt: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  body: { padding: 12, gap: 10, paddingBottom: 28 },
+  filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  filterPillActive: { backgroundColor: COLORS.green, borderColor: COLORS.green },
+  filterTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+  filterTxtActive: { color: '#FFFFFF' },
+  dateBox: {
+    backgroundColor: '#FFFFFF',
+    padding: 9,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dateLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted },
+  dateTo: { fontSize: 12, color: COLORS.textLight },
+  summaryRow: { flexDirection: 'row', gap: 8 },
+  summaryBox: {
+    flex: 1,
+    padding: 9,
+    borderRadius: 11,
+    borderWidth: 1,
+  },
+  sumLabel: { fontSize: 10, fontWeight: '600', color: COLORS.textMuted },
+  sumVal: { fontSize: 13, fontWeight: '800', marginTop: 2 },
+  listCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  rowCard: { padding: 12, gap: 5 },
+  divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  rowTitle: { flex: 1, fontSize: 12.5, fontWeight: '800', color: COLORS.navy },
+  rowSub: { fontSize: 11, color: COLORS.textMuted },
+  rowBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 },
+  rowMeta: { fontSize: 11.5, color: COLORS.textMuted },
+  rowTotal: { fontSize: 12.5, fontWeight: '800', color: COLORS.text },
+  otherRow: {
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  otherTitle: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  otherSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  otherVal: { fontSize: 13, fontWeight: '800', color: COLORS.navy },
+  emptyTxt: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 24 },
+});

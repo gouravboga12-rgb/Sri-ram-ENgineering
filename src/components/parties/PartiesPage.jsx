@@ -13,10 +13,17 @@ import {
   CheckSquare,
   Square,
   Package,
+  HandCoins,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  getTodayISO,
+  compareNewestFirst,
+} from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
+import { Modal } from '../common/Modal';
 
 export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearInitialParty }) => {
   const {
@@ -30,6 +37,9 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
     deleteCustomer,
     saveSupplier,
     deleteSupplier,
+    recordPayment,
+    updatePayment,
+    deletePayment,
   } = useApp();
 
   const isCustomer = kind === 'Customer';
@@ -38,7 +48,7 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
   const [search, setSearch] = useState('');
   const [view, setView] = useState('list'); // 'list' | 'form' | 'ledger'
   const [editing, setEditing] = useState(null);
-  const [ledgerParty, setLedgerParty] = useState(null);
+  const [ledgerPartyId, setLedgerPartyId] = useState(null);
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -49,16 +59,23 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
   });
   const [prodSearch, setProdSearch] = useState('');
 
+  // Quick Add / Edit Advance modal inside Parties
+  const [advModal, setAdvModal] = useState(null); // { mode: 'add'|'edit', party, payment? }
+  const [advForm, setAdvForm] = useState({ amount: '', date: getTodayISO(), mode: 'Cash', notes: '' });
+  const [savingAdv, setSavingAdv] = useState(false);
+
   useEffect(() => {
     if (initialPartyId) {
       const found = list.find((p) => p.id === initialPartyId);
       if (found) {
-        setLedgerParty(found);
+        setLedgerPartyId(found.id);
         setView('ledger');
       }
       onClearInitialParty?.();
     }
   }, [initialPartyId, list, onClearInitialParty]);
+
+  const ledgerParty = list.find((p) => p.id === ledgerPartyId) || null;
 
   const openForm = (party = null) => {
     setEditing(party);
@@ -104,6 +121,53 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
       });
     }
     setView('list');
+  };
+
+  const openAddAdvance = (party) => {
+    setAdvForm({ amount: '', date: getTodayISO(), mode: 'Cash', notes: '' });
+    setAdvModal({ mode: 'add', party });
+  };
+
+  const openEditPayment = (party, payment) => {
+    setAdvForm({
+      amount: String(payment.amount ?? ''),
+      date: payment.date || getTodayISO(),
+      mode: payment.mode || 'Cash',
+      notes: payment.notes || '',
+    });
+    setAdvModal({ mode: 'edit', party, payment });
+  };
+
+  const handleSaveAdvanceModal = async (e) => {
+    e.preventDefault();
+    if (!advModal || savingAdv) return;
+    try {
+      setSavingAdv(true);
+      if (advModal.mode === 'add') {
+        await recordPayment({
+          partyType: kind,
+          partyId: advModal.party.id,
+          partyName: advModal.party.name,
+          type: 'Advance',
+          refBillId: '',
+          refBillNo: '-',
+          amount: Number(advForm.amount) || 0,
+          mode: advForm.mode,
+          date: advForm.date,
+          notes: advForm.notes || 'Advance payment',
+        });
+      } else if (advModal.payment) {
+        await updatePayment(advModal.payment.id, {
+          amount: Number(advForm.amount) || 0,
+          date: advForm.date,
+          mode: advForm.mode,
+          notes: advForm.notes,
+        });
+      }
+      setAdvModal(null);
+    } finally {
+      setSavingAdv(false);
+    }
   };
 
   const getPartyBalance = (partyId) => {
@@ -178,11 +242,12 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Opening Advance (₹)
+                Advance Balance (₹)
               </label>
               <input
                 type="number"
                 min="0"
+                step="any"
                 value={form.advance || ''}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, advance: e.target.value === '' ? 0 : Number(e.target.value) }))
@@ -202,7 +267,6 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
             />
           </div>
 
-          {/* Supplier Product Assignment (Just like Anusha CRM) */}
           {!isCustomer && (
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between">
@@ -266,61 +330,109 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
     );
   }
 
-  // --- Sub-page: Party Ledger ---
+  // --- Sub-page: Party Ledger (with 4 summary cards + editable advance/payment entries) ---
   if (view === 'ledger' && ledgerParty) {
+    const partyBills = isCustomer
+      ? sales.filter((s) => s.customerId === ledgerParty.id)
+      : purchases.filter((p) => p.supplierId === ledgerParty.id);
+    const partyPays = payments.filter(
+      (pay) => pay.partyType === kind && pay.partyId === ledgerParty.id
+    );
+
+    const totalBilled = partyBills.reduce((s, x) => s + Number(x.total || 0), 0);
+    const totalPaid = partyPays.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const advBalance = isCustomer
+      ? Number(ledgerParty.advanceBalance || 0)
+      : Number(ledgerParty.advancePaid || 0);
+    const outstanding = getPartyBalance(ledgerParty.id);
+
     const partyLedgerItems = [
-      ...(isCustomer
-        ? sales
-            .filter((s) => s.customerId === ledgerParty.id)
-            .map((s) => ({
-              id: s.id,
-              date: s.date,
-              title: `Sale • ${s.invoiceNo}`,
-              sub: s.items.map((i) => `${i.name} (${i.qty} × ${formatCurrency(i.rate)})`).join(', '),
-              amount: s.total,
-              balance: s.balance,
-              status: s.status,
-            }))
-        : purchases
-            .filter((p) => p.supplierId === ledgerParty.id)
-            .map((p) => ({
-              id: p.id,
-              date: p.date,
-              title: `Purchase • ${p.billNo}`,
-              sub: p.items.map((i) => `${i.name} (${i.qty} × ${formatCurrency(i.rate)})`).join(', '),
-              amount: p.total,
-              balance: p.balance,
-              status: p.status,
-            }))),
-      ...payments
-        .filter((pay) => pay.partyType === kind && pay.partyId === ledgerParty.id)
-        .map((pay) => ({
-          id: pay.id,
-          date: pay.date,
-          title: `${pay.type} (${pay.mode})`,
-          sub: pay.refBillNo && pay.refBillNo !== '-' ? `Ref: ${pay.refBillNo}` : pay.notes || '',
-          amount: pay.amount,
-          balance: null,
-          status: 'Paid',
-        })),
-    ].sort((a, b) => (a.date < b.date ? 1 : -1));
+      ...partyBills.map((b) => ({
+        id: b.id,
+        date: b.date,
+        createdAt: b.createdAt,
+        kind: isCustomer ? 'Sale' : 'Purchase',
+        title: `${isCustomer ? 'Sale' : 'Purchase'} • ${b.invoiceNo || b.billNo}`,
+        sub: (b.items || [])
+          .map((i) => `${i.name} (${i.qty} × ${formatCurrency(i.rate)})`)
+          .join(', '),
+        advAdj: Number(b.advanceAdjusted || 0),
+        amount: b.total,
+        balance: b.balance,
+        status: b.status,
+      })),
+      ...partyPays.map((pay) => ({
+        id: pay.id,
+        date: pay.date,
+        createdAt: pay.createdAt,
+        kind: pay.type,
+        rawPayment: pay,
+        title: `${pay.type} (${pay.mode})`,
+        sub:
+          pay.refBillNo && pay.refBillNo !== '-'
+            ? `Ref: ${pay.refBillNo}${pay.notes ? ` • ${pay.notes}` : ''}`
+            : pay.notes || '',
+        advAdj: 0,
+        amount: pay.amount,
+        balance: null,
+        status: pay.type === 'Advance' ? 'Advance' : 'Paid',
+      })),
+    ].sort(compareNewestFirst);
 
     return (
       <div className="space-y-3">
-        <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center gap-2.5 shadow">
+        <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center justify-between gap-2 shadow">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              onClick={() => setView('list')}
+              className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+                Ledger • {ledgerParty.name}
+              </h1>
+              <p className="text-[11px] text-blue-100">
+                Available Advance: {formatCurrency(advBalance)} • Due: {formatCurrency(outstanding)}
+              </p>
+            </div>
+          </div>
+
           <button
-            onClick={() => setView('list')}
-            className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition"
-            aria-label="Back"
+            onClick={() => openAddAdvance(ledgerParty)}
+            className="px-2.5 py-1.5 rounded-xl bg-white text-brand-navy text-xs font-extrabold flex items-center gap-1 shadow-sm shrink-0"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <Plus className="w-3.5 h-3.5 text-[#3B871A]" />
+            Advance
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
-              Ledger • {ledgerParty.name}
-            </h1>
-            <p className="text-[11px] text-blue-100">
-              Outstanding: {formatCurrency(getPartyBalance(ledgerParty.id))}
+        </div>
+
+        {/* 4 Summary Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="p-2.5 rounded-xl bg-[#E8F2FC] border border-[#C6DCF4]">
+            <p className="text-[10px] font-semibold text-slate-600">Total Billed</p>
+            <p className="text-sm font-extrabold text-brand-navy tabular-nums">
+              {formatCurrency(totalBilled)}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3]">
+            <p className="text-[10px] font-semibold text-slate-600">Total Paid / Adv</p>
+            <p className="text-sm font-extrabold text-[#266A15] tabular-nums">
+              {formatCurrency(totalPaid)}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#F4EEFC] border border-[#DFCEF5]">
+            <p className="text-[10px] font-semibold text-slate-600">Available Advance</p>
+            <p className="text-sm font-extrabold text-purple-700 tabular-nums">
+              {formatCurrency(advBalance)}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#FDECEC] border border-[#F5C6C6]">
+            <p className="text-[10px] font-semibold text-slate-600">Outstanding Due</p>
+            <p className="text-sm font-extrabold text-rose-700 tabular-nums">
+              {formatCurrency(outstanding)}
             </p>
           </div>
         </div>
@@ -329,13 +441,24 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
           {partyLedgerItems.map((tx) => (
             <div key={tx.id} className="p-3.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-900">{tx.title}</p>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <p className="text-xs font-bold text-slate-900">{tx.title}</p>
+                  {tx.advAdj > 0 && (
+                    <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">
+                      Adv Adj: {formatCurrency(tx.advAdj)}
+                    </span>
+                  )}
+                </div>
                 {tx.sub && <p className="text-[11px] text-slate-500 truncate">{tx.sub}</p>}
                 <p className="text-[10px] text-slate-400">{formatDate(tx.date)}</p>
               </div>
-              <div className="text-right flex items-center gap-2.5 shrink-0">
+              <div className="text-right flex items-center gap-2 shrink-0">
                 <div>
-                  <p className="text-xs font-extrabold text-slate-900 tabular-nums">
+                  <p
+                    className={`text-xs font-extrabold tabular-nums ${
+                      tx.kind === 'Advance' ? 'text-purple-700' : 'text-slate-900'
+                    }`}
+                  >
                     {formatCurrency(tx.amount)}
                   </p>
                   {tx.balance !== null && tx.balance > 0 && (
@@ -344,7 +467,39 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
                     </p>
                   )}
                 </div>
-                <StatusBadge status={tx.status} />
+                {tx.kind === 'Advance' ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                    Advance
+                  </span>
+                ) : (
+                  <StatusBadge status={tx.status} />
+                )}
+                {tx.rawPayment && (
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={() => openEditPayment(ledgerParty, tx.rawPayment)}
+                      className="p-1 rounded text-slate-400 hover:text-brand-navy hover:bg-blue-50"
+                      title="Edit Amount"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete ${tx.rawPayment.type} of ${formatCurrency(tx.rawPayment.amount)}?`
+                          )
+                        ) {
+                          deletePayment(tx.rawPayment.id);
+                        }
+                      }}
+                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -352,6 +507,81 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
             <p className="text-xs text-slate-500 py-8 text-center">No transactions recorded yet.</p>
           )}
         </div>
+
+        <Modal
+          isOpen={Boolean(advModal)}
+          onClose={() => setAdvModal(null)}
+          title={
+            advModal?.mode === 'edit'
+              ? `Edit ${advModal?.payment?.type || 'Payment'}`
+              : `Add Advance (${ledgerParty.name})`
+          }
+        >
+          <form onSubmit={handleSaveAdvanceModal} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Amount (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={advForm.amount}
+                  onChange={(e) => setAdvForm((f) => ({ ...f, amount: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm tabular-nums"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+                <input
+                  type="date"
+                  value={advForm.date}
+                  onChange={(e) => setAdvForm((f) => ({ ...f, date: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Mode</label>
+              <select
+                value={advForm.mode}
+                onChange={(e) => setAdvForm((f) => ({ ...f, mode: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+              >
+                <option>Cash</option>
+                <option>UPI / PhonePe</option>
+                <option>Bank Transfer</option>
+                <option>Opening / Manual</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+              <input
+                type="text"
+                value={advForm.notes}
+                onChange={(e) => setAdvForm((f) => ({ ...f, notes: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdvModal(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAdv}
+                className="px-5 py-2 rounded-xl bg-brand-navy text-white text-xs font-bold disabled:opacity-60"
+              >
+                {savingAdv ? 'Saving...' : 'Save & Sync'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       </div>
     );
   }
@@ -364,7 +594,7 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
           {isCustomer ? <Users className="w-6 h-6" /> : <Truck className="w-6 h-6" />}
           <div>
             <h1 className="text-lg font-extrabold leading-tight">{kind}s</h1>
-            <p className="text-[11px] text-blue-100">Manage {kind.toLowerCase()}s & ledgers</p>
+            <p className="text-[11px] text-blue-100">Manage {kind.toLowerCase()}s, advances & ledgers</p>
           </div>
         </div>
         <button
@@ -390,7 +620,10 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
       <div className="space-y-2.5">
         {filtered.map((party) => {
           const outstanding = getPartyBalance(party.id);
-          const adv = isCustomer ? party.advanceBalance : party.advancePaid;
+          const adv = Number(isCustomer ? party.advanceBalance : party.advancePaid) || 0;
+          const advCount = payments.filter(
+            (p) => p.partyType === kind && p.partyId === party.id && p.type === 'Advance'
+          ).length;
           const mappedCount = !isCustomer ? (party.productIds || []).length : 0;
           return (
             <div
@@ -399,15 +632,20 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] font-bold text-slate-400">{party.code}</span>
+                    {adv > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 tabular-nums">
+                        Advance: {formatCurrency(adv)}
+                      </span>
+                    )}
                     {!isCustomer && mappedCount > 0 && (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#266A15]">
                         {mappedCount} Products
                       </span>
                     )}
                   </div>
-                  <h3 className="text-sm font-extrabold text-brand-navy">{party.name}</h3>
+                  <h3 className="text-sm font-extrabold text-brand-navy mt-0.5">{party.name}</h3>
                 </div>
                 <div className="flex items-center gap-1">
                   <button
@@ -436,13 +674,15 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
                   <Phone className="w-3.5 h-3.5 text-slate-400" />
                   <span>{party.phone}</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="truncate">{party.address}</span>
-                </div>
+                {party.address && (
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="truncate">{party.address}</span>
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
                 <div className="flex gap-4 text-xs">
                   <div>
                     <span className="text-slate-500 block text-[10px]">Outstanding</span>
@@ -455,23 +695,38 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[10px]">Advance</span>
-                    <span className="font-extrabold text-brand-navy tabular-nums">
-                      {formatCurrency(adv || 0)}
+                    <span className="text-slate-500 block text-[10px]">
+                      Advance ({advCount})
+                    </span>
+                    <span className="font-extrabold text-purple-700 tabular-nums">
+                      {formatCurrency(adv)}
                     </span>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
-                    setLedgerParty(party);
-                    setView('ledger');
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
-                >
-                  <History className="w-3.5 h-3.5" />
-                  Ledger
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => {
+                      setLedgerPartyId(party.id);
+                      setView('ledger');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    Ledger
+                  </button>
+                  <button
+                    onClick={() => {
+                      setLedgerPartyId(party.id);
+                      setView('ledger');
+                      openAddAdvance(party);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold flex items-center gap-1"
+                  >
+                    <HandCoins className="w-3.5 h-3.5" />
+                    + Adv
+                  </button>
+                </div>
               </div>
             </div>
           );

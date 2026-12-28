@@ -5,7 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { formatCurrency, getTodayISO } from '../../utils/formatters';
 
 export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) => {
-  const { suppliers, items, savePurchase, saveSupplier, saveItem } = useApp();
+  const { suppliers, items, payments, savePurchase, saveSupplier, saveItem } = useApp();
   const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
@@ -49,11 +49,14 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
     setInlineProdIdx(null);
     setShowAllProducts(false);
     if (editingPurchase) {
+      const linkedSurplus = payments
+        .filter((p) => p.refBillId === editingPurchase.id && p.partyType === 'Supplier' && p.type === 'Advance')
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
       setSupplierId(editingPurchase.supplierId);
       setDate(editingPurchase.date);
       setLines(editingPurchase.items || []);
       setAdvanceAdjusted(editingPurchase.advanceAdjusted || 0);
-      setPaidAmount(editingPurchase.paidAmount || 0);
+      setPaidAmount((Number(editingPurchase.paidAmount) || 0) + linkedSurplus);
     } else {
       const firstSup = suppliers[0];
       const supMapped = firstSup?.productIds || [];
@@ -80,11 +83,19 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
     }
   }, [isOpen, editingPurchase]);
 
-  const availAdvance = Number(selectedSupplier?.advancePaid || 0);
-  const grandTotal = lines.reduce((sum, l) => sum + Number(l.total || 0), 0);
+  const restoredAdvForEdit =
+    editingPurchase && editingPurchase.supplierId === supplierId
+      ? Number(editingPurchase.advanceAdjusted || 0)
+      : 0;
+  const availAdvance = Number(selectedSupplier?.advancePaid || 0) + restoredAdvForEdit;
+  const grandTotal = Math.round(lines.reduce((sum, l) => sum + Number(l.total || 0), 0) * 100) / 100;
   const effectiveAdv =
     availAdvance > 0 ? Math.min(Number(advanceAdjusted) || 0, availAdvance, grandTotal) : 0;
-  const balance = Math.max(0, grandTotal - effectiveAdv - (Number(paidAmount) || 0));
+  const dueAfterAdv = Math.max(0, grandTotal - effectiveAdv);
+  const numPaidNow = Number(paidAmount) || 0;
+  const surplusAdvance = Math.round(Math.max(0, numPaidNow - dueAfterAdv) * 100) / 100;
+  const balance = Math.round(Math.max(0, dueAfterAdv - numPaidNow) * 100) / 100;
+  const remainingSupAdv = Math.round(Math.max(0, availAdvance - effectiveAdv + surplusAdvance) * 100) / 100;
 
   const updateLine = (idx, patch) => {
     setLines((prev) =>
@@ -508,11 +519,40 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
             <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
           </div>
 
+          {availAdvance > 0 && (
+            <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <p className="font-extrabold text-brand-navy">
+                  Available Supplier Advance: {formatCurrency(availAdvance)}
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Adjust available advance on this purchase?
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAdvanceAdjusted(Math.min(availAdvance, grandTotal))}
+                  className="px-2.5 py-1 rounded-lg bg-brand-navy text-white text-[11px] font-bold"
+                >
+                  Apply ({formatCurrency(Math.min(availAdvance, grandTotal))})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdvanceAdjusted(0)}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold"
+                >
+                  Skip (₹0)
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className={`grid grid-cols-1 ${availAdvance > 0 ? 'sm:grid-cols-2' : ''} gap-3`}>
             {availAdvance > 0 && (
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Use Previous Advance (Avail: {formatCurrency(availAdvance)})
+                  Advance Applied (₹)
                 </label>
                 <input
                   type="number"
@@ -540,7 +580,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                 <input
                   type="number"
                   min="0"
-                  max={grandTotal}
+                  step="any"
                   value={paidAmount || ''}
                   onChange={(e) =>
                     setPaidAmount(e.target.value === '' ? 0 : Number(e.target.value))
@@ -559,11 +599,31 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs font-bold pt-1 border-t border-slate-200">
-            <span className="text-slate-600">Payable Balance</span>
-            <span className={`tabular-nums ${balance > 0 ? 'text-rose-600' : 'text-brand-green'}`}>
-              {formatCurrency(balance)}
-            </span>
+          <div className="space-y-1 pt-1.5 border-t border-slate-200 text-xs">
+            {surplusAdvance > 0 && (
+              <div className="flex items-center justify-between text-brand-navy font-extrabold bg-blue-100/70 px-2 py-1 rounded-lg">
+                <span>Surplus Advance Credit (Added to Supplier Advance)</span>
+                <span className="tabular-nums">+ {formatCurrency(surplusAdvance)} Adv</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between font-bold">
+              <span className="text-slate-600">
+                {surplusAdvance > 0 ? 'Net Supplier Advance After Bill' : 'Payable Balance'}
+              </span>
+              <span
+                className={`tabular-nums ${
+                  surplusAdvance > 0
+                    ? 'text-brand-navy'
+                    : balance > 0
+                    ? 'text-rose-600'
+                    : 'text-brand-green'
+                }`}
+              >
+                {surplusAdvance > 0
+                  ? `${formatCurrency(remainingSupAdv)} Advance`
+                  : formatCurrency(balance)}
+              </span>
+            </div>
           </div>
         </div>
 

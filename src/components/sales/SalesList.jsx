@@ -25,7 +25,7 @@ export const SalesList = ({
   onOpenInvoice,
   onRecordBillPayment,
 }) => {
-  const { sales, deleteSale } = useApp();
+  const { sales, payments, deleteSale } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -163,6 +163,9 @@ export const SalesList = ({
       <div className="space-y-2.5">
         {paginated.map((sale) => {
           const settled = Number(sale.paidAmount || 0) + Number(sale.advanceAdjusted || 0);
+          const surplusAdv = payments
+            .filter((p) => p.refBillId === sale.id && p.partyType === 'Customer' && p.type === 'Advance')
+            .reduce((s, p) => s + Number(p.amount || 0), 0);
           const isExpanded = expandedId === sale.id;
           return (
             <div
@@ -267,6 +270,22 @@ export const SalesList = ({
                   </span>
                 </div>
               </div>
+
+              {/* Explicit Advance Breakdown Pills */}
+              {(Number(sale.advanceAdjusted || 0) > 0 || surplusAdv > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Number(sale.advanceAdjusted || 0) > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 tabular-nums">
+                      Adv Used: {formatCurrency(sale.advanceAdjusted)} • Cash Paid: {formatCurrency(sale.paidAmount)}
+                    </span>
+                  )}
+                  {surplusAdv > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#266A15] border border-emerald-200 tabular-nums">
+                      + {formatCurrency(surplusAdv)} Credited to Customer Advance
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Expandable Sold Products Breakdown */}
               {isExpanded && (

@@ -74,13 +74,38 @@ export const AppProvider = ({ children }) => {
     showToast('Signed out successfully', 'info');
   };
 
-  const changePassword = async (currentPassword, newPassword) => {
+  const changePassword = async (currentPassword, newPassword, recoveryEmail) => {
     try {
       await apiRequest('/auth/change-password', {
         method: 'POST',
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, recoveryEmail }),
       });
-      showToast('Admin password updated');
+      showToast('Admin password updated permanently');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const requestPasswordOtp = async (usernameOrEmail) => {
+    try {
+      const res = await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ usernameOrEmail }),
+      });
+      return { ok: true, maskedEmail: res.maskedEmail };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const resetPasswordWithOtp = async (usernameOrEmail, otp, newPassword) => {
+    try {
+      await apiRequest('/auth/reset-password-otp', {
+        method: 'POST',
+        body: JSON.stringify({ usernameOrEmail, otp, newPassword }),
+      });
+      showToast('Password reset via OTP. Please sign in.');
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -98,15 +123,7 @@ export const AppProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify(customer),
     });
-    setData((d) => {
-      const exists = d.customers.some((c) => c.id === saved.id);
-      return {
-        ...d,
-        customers: exists
-          ? d.customers.map((c) => (c.id === saved.id ? saved : c))
-          : [saved, ...d.customers],
-      };
-    });
+    await refreshAll();
     showToast('Customer saved');
     return saved;
   };
@@ -123,15 +140,7 @@ export const AppProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify(supplier),
     });
-    setData((d) => {
-      const exists = d.suppliers.some((s) => s.id === saved.id);
-      return {
-        ...d,
-        suppliers: exists
-          ? d.suppliers.map((s) => (s.id === saved.id ? saved : s))
-          : [saved, ...d.suppliers],
-      };
-    });
+    await refreshAll();
     showToast('Supplier saved');
     return saved;
   };
@@ -220,6 +229,15 @@ export const AppProvider = ({ children }) => {
     showToast(`${payInput.type} of ₹${Number(payInput.amount).toLocaleString('en-IN')} recorded`);
   };
 
+  const updatePayment = async (id, patch) => {
+    await apiRequest(`/payments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    await refreshAll();
+    showToast('Payment / Advance updated & ledgers synced');
+  };
+
   const deletePayment = async (id) => {
     await apiRequest(`/payments/${id}`, { method: 'DELETE' });
     await refreshAll();
@@ -300,6 +318,8 @@ export const AppProvider = ({ children }) => {
         login,
         logout,
         changePassword,
+        requestPasswordOtp,
+        resetPasswordWithOtp,
         resetDemoData,
         refreshAll,
         saveCustomer,
@@ -314,6 +334,7 @@ export const AppProvider = ({ children }) => {
         savePurchase,
         deletePurchase,
         recordPayment,
+        updatePayment,
         deletePayment,
         saveAccountEntry,
         recordAccountInstallment,

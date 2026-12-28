@@ -196,12 +196,17 @@ export const SaleDetailPage = ({ saleId, onBack, onOpenInvoice }) => {
                 <input
                   type="number"
                   min="1"
-                  max={sale.balance}
+                  step="any"
                   value={payForm.amount}
                   onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white tabular-nums"
                   required
                 />
+                {Number(payForm.amount) > Number(sale.balance || 0) && (
+                  <p className="text-[10px] font-bold text-[#266A15] mt-1">
+                    + {formatCurrency(Number(payForm.amount) - Number(sale.balance || 0))} excess will credit to Customer Advance
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date</label>
@@ -262,7 +267,7 @@ export const SaleDetailPage = ({ saleId, onBack, onOpenInvoice }) => {
             <div key={p.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  {p.mode} • {formatDate(p.date)}
+                  {p.type === 'Advance' ? 'Surplus Advance Credit' : p.mode} • {formatDate(p.date)}
                 </p>
                 <p className="text-[11px] text-slate-500">{p.notes || 'Bill payment'}</p>
               </div>

@@ -202,12 +202,17 @@ export const PurchaseDetailPage = ({ purchaseId, onBack, onOpenSupplierLedger })
                 <input
                   type="number"
                   min="1"
-                  max={purchase.balance}
+                  step="any"
                   value={payForm.amount}
                   onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white tabular-nums"
                   required
                 />
+                {Number(payForm.amount) > Number(purchase.balance || 0) && (
+                  <p className="text-[10px] font-bold text-brand-navy mt-1">
+                    + {formatCurrency(Number(payForm.amount) - Number(purchase.balance || 0))} excess will credit to Supplier Advance
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date</label>
@@ -268,7 +273,7 @@ export const PurchaseDetailPage = ({ purchaseId, onBack, onOpenSupplierLedger })
             <div key={p.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  {p.mode} • {formatDate(p.date)}
+                  {p.type === 'Advance' ? 'Surplus Advance Credit' : p.mode} • {formatDate(p.date)}
                 </p>
                 <p className="text-[11px] text-slate-500">{p.notes || 'Supplier payment'}</p>
               </div>

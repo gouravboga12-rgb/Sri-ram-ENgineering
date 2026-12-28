@@ -41,16 +41,30 @@ export const computeBillStatus = (total, paid, advance = 0) => {
   return 'Pending';
 };
 
+export const compareNewestFirst = (a, b) => {
+  const da = a?.date || '';
+  const db = b?.date || '';
+  if (da !== db) return da < db ? 1 : -1;
+  const ca = a?.createdAt || a?.id || '';
+  const cb = b?.createdAt || b?.id || '';
+  if (ca !== cb) return ca < cb ? 1 : -1;
+  return 0;
+};
+
 export const isWithinDatePreset = (dateStr, preset, customRange) => {
   if (!dateStr) return true;
   if (preset === 'All') return true;
-  // Use latest reference date 2026-12-22 if today is close, or actual date comparison
+  const todayStr = getTodayISO();
   const target = new Date(dateStr + 'T00:00:00');
-  const ref = new Date('2026-12-22T23:59:59');
+  const ref = new Date(todayStr + 'T23:59:59');
 
   if (preset === 'Today') {
-    const todayStr = getTodayISO();
-    return dateStr === todayStr || dateStr === '2026-12-22';
+    return dateStr === todayStr;
+  }
+  if (preset === 'Yesterday') {
+    const y = new Date(ref);
+    y.setDate(ref.getDate() - 1);
+    return dateStr === y.toISOString().split('T')[0];
   }
   if (preset === 'This Week') {
     const weekAgo = new Date(ref);
@@ -58,10 +72,10 @@ export const isWithinDatePreset = (dateStr, preset, customRange) => {
     return target >= weekAgo && target <= ref;
   }
   if (preset === 'This Month') {
-    return dateStr.startsWith('2026-12') || dateStr.startsWith(getTodayISO().slice(0, 7));
+    return dateStr.startsWith(todayStr.slice(0, 7));
   }
   if (preset === 'This Year') {
-    return dateStr.startsWith('2026') || dateStr.startsWith(getTodayISO().slice(0, 4));
+    return dateStr.startsWith(todayStr.slice(0, 4));
   }
   if (preset === 'Custom' && customRange?.start && customRange?.end) {
     return dateStr >= customRange.start && dateStr <= customRange.end;

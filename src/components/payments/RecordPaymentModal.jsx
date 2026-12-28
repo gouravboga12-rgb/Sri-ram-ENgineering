@@ -148,11 +148,25 @@ export const RecordPaymentModal = ({
             <input
               type="number"
               min="1"
+              step="any"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm tabular-nums"
               required
             />
+            {type === 'Bill Payment' &&
+              refBillId &&
+              Number(amount) >
+                Number(pendingBills.find((b) => b.id === refBillId)?.balance || 0) && (
+                <p className="text-[10px] font-bold text-[#266A15] mt-1">
+                  +{' '}
+                  {formatCurrency(
+                    Number(amount) -
+                      Number(pendingBills.find((b) => b.id === refBillId)?.balance || 0)
+                  )}{' '}
+                  excess will credit to {partyType} Advance
+                </p>
+              )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Mode</label>

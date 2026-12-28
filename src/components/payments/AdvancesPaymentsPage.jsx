@@ -1,16 +1,50 @@
 import React, { useState } from 'react';
-import { HandCoins, Plus, Trash2 } from 'lucide-react';
+import { HandCoins, Plus, Trash2, Edit3 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, compareNewestFirst } from '../../utils/formatters';
+import { Modal } from '../common/Modal';
 
 export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
-  const { payments, customers, suppliers, deletePayment } = useApp();
+  const { payments, customers, suppliers, updatePayment, deletePayment } = useApp();
   const [tab, setTab] = useState('All');
+  const [editingPay, setEditingPay] = useState(null);
+  const [editForm, setEditForm] = useState({ amount: '', date: '', mode: 'Cash', notes: '' });
+  const [saving, setSaving] = useState(false);
 
   const custAdvances = customers.reduce((s, c) => s + Number(c.advanceBalance || 0), 0);
   const supAdvances = suppliers.reduce((s, sup) => s + Number(sup.advancePaid || 0), 0);
 
-  const filtered = payments.filter((p) => (tab === 'All' ? true : p.partyType === tab));
+  const filtered = payments
+    .filter((p) => (tab === 'All' ? true : p.partyType === tab))
+    .slice()
+    .sort(compareNewestFirst);
+
+  const openEdit = (p) => {
+    setEditingPay(p);
+    setEditForm({
+      amount: String(p.amount ?? ''),
+      date: p.date || '',
+      mode: p.mode || 'Cash',
+      notes: p.notes || '',
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingPay || saving) return;
+    try {
+      setSaving(true);
+      await updatePayment(editingPay.id, {
+        amount: Number(editForm.amount) || 0,
+        date: editForm.date,
+        mode: editForm.mode,
+        notes: editForm.notes,
+      });
+      setEditingPay(null);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -67,8 +101,8 @@ export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
       <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100">
         {filtered.map((p) => (
           <div key={p.id} className="p-4 flex items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-slate-900">{p.partyName}</span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -81,13 +115,21 @@ export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {formatDate(p.date)} • {p.mode} {p.refBillNo !== '-' ? `• Ref: ${p.refBillNo}` : ''}
+                {formatDate(p.date)} • {p.mode} {p.refBillNo && p.refBillNo !== '-' ? `• Ref: ${p.refBillNo}` : ''}
               </p>
+              {p.notes && <p className="text-[10.5px] text-slate-400 truncate mt-0.5">{p.notes}</p>}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="text-sm font-extrabold text-slate-900 tabular-nums">
                 {formatCurrency(p.amount)}
               </span>
+              <button
+                onClick={() => openEdit(p)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-brand-navy hover:bg-blue-50"
+                title="Edit Amount"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
               <button
                 onClick={() => {
                   if (
@@ -106,7 +148,82 @@ export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
             </div>
           </div>
         ))}
+        {filtered.length === 0 && (
+          <p className="text-xs text-slate-500 py-8 text-center">No advance or payment records yet.</p>
+        )}
       </div>
+
+      <Modal
+        isOpen={Boolean(editingPay)}
+        onClose={() => setEditingPay(null)}
+        title={`Edit ${editingPay?.type || 'Payment'} (${editingPay?.partyName || ''})`}
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Amount (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={editForm.amount}
+                onChange={(e) => setEditForm((f) => ({ ...f, amount: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm tabular-nums"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+              <input
+                type="date"
+                value={editForm.date}
+                onChange={(e) => setEditForm((f) => ({ ...f, date: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                required
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Mode</label>
+            <select
+              value={editForm.mode}
+              onChange={(e) => setEditForm((f) => ({ ...f, mode: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+            >
+              <option>Cash</option>
+              <option>UPI / PhonePe</option>
+              <option>Bank Transfer</option>
+              <option>NEFT / RTGS</option>
+              <option>Opening / Manual</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+            <input
+              type="text"
+              value={editForm.notes}
+              onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditingPay(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded-xl bg-brand-navy text-white text-xs font-bold disabled:opacity-60"
+            >
+              {saving ? 'Updating...' : 'Save & Sync Ledgers'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
