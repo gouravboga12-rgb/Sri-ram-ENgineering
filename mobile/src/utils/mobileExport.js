@@ -1,34 +1,136 @@
+import { Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { formatCurrency, formatDate } from './formatters';
 import { BUSINESS_PROFILE } from '../theme/colors';
 
+const SAVED_DIR_KEY = 'srirama_export_dir_uri';
+
 /**
- * Generates an A4 PDF from an HTML string and opens the Android Save / Share sheet.
+ * Copies a local File into a user-selected public phone folder (e.g. Downloads / Documents)
+ * via Android Storage Access Framework so the device's Files/Downloads app can see & open it.
+ */
+async function saveFileToPhoneFolder(localFile, cleanName, mimeType) {
+  let targetDir = null;
+  const savedUri = await AsyncStorage.getItem(SAVED_DIR_KEY);
+  if (savedUri) {
+    try {
+      const candidate = new Directory(savedUri);
+      if (candidate.exists) {
+        targetDir = candidate;
+      }
+    } catch {
+      targetDir = null;
+    }
+  }
+
+  if (!targetDir) {
+    targetDir = await Directory.pickDirectoryAsync();
+    if (targetDir?.uri) {
+      await AsyncStorage.setItem(SAVED_DIR_KEY, targetDir.uri);
+    }
+  }
+
+  if (!targetDir) return null;
+
+  try {
+    await localFile.copy(targetDir, { overwrite: true });
+  } catch {
+    // Fallback: create SAF document & write bytes directly
+    const safFile = targetDir.createFile(cleanName, mimeType);
+    const bytes = await localFile.bytes();
+    await safFile.write(bytes);
+  }
+
+  return targetDir.uri;
+}
+
+/**
+ * Generates an A4 PDF from an HTML string and presents Save to Phone / Open PDF / Share options.
  */
 export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
   const { uri } = await Print.printToFileAsync({ html });
   const cleanName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
-  const srcFile = new File(uri);
-  const destFile = new File(Paths.cache, cleanName);
-  if (destFile.exists) {
-    destFile.delete();
-  }
-  await srcFile.copy(destFile);
 
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(destFile.uri, {
-      mimeType: 'application/pdf',
-      dialogTitle: cleanName,
-      UTI: 'com.adobe.pdf',
-    });
+  let pdfFile = new File(uri);
+  try {
+    const destFile = new File(Paths.cache, cleanName);
+    await pdfFile.copy(destFile, { overwrite: true });
+    pdfFile = destFile;
+  } catch {
+    // If copy to named cache fails, continue using the Print-generated File directly
   }
-  return destFile.uri;
+
+  Alert.alert(
+    'PDF Ready',
+    `${cleanName} has been generated.\n\nTap "Save to Phone" to save it in your Downloads/Documents folder so your device can view it anytime.`,
+    [
+      {
+        text: 'Save to Phone',
+        onPress: async () => {
+          try {
+            const dirUri = await saveFileToPhoneFolder(pdfFile, cleanName, 'application/pdf');
+            if (dirUri) {
+              Alert.alert(
+                'PDF Downloaded!',
+                `${cleanName} was saved to your selected phone folder. Open your Files / Downloads app to view it.`
+              );
+            }
+          } catch (err) {
+            // Clear cached folder URI in case permission expired and prompt user cleanly
+            await AsyncStorage.removeItem(SAVED_DIR_KEY);
+            Alert.alert('Save Failed', err?.message || 'Could not save PDF to folder.');
+          }
+        },
+      },
+      {
+        text: 'Open / Print',
+        onPress: async () => {
+          try {
+            const canPrev = await pdfFile.canPreview({ mimeType: 'application/pdf' });
+            if (canPrev) {
+              await pdfFile.preview({ mimeType: 'application/pdf', title: cleanName });
+            } else {
+              await Print.printAsync({ html });
+            }
+          } catch {
+            try {
+              await Print.printAsync({ html });
+            } catch (e) {
+              Alert.alert('Preview Error', e?.message || 'No PDF viewer found on device.');
+            }
+          }
+        },
+      },
+      {
+        text: 'Share',
+        onPress: async () => {
+          try {
+            if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(pdfFile.uri, {
+                mimeType: 'application/pdf',
+                dialogTitle: cleanName,
+                UTI: 'com.adobe.pdf',
+              });
+            } else {
+              Alert.alert('Unavailable', 'Sharing is not available on this device.');
+            }
+          } catch (err) {
+            Alert.alert('Share Failed', err?.message || 'Could not share PDF.');
+          }
+        },
+      },
+      { text: 'Close', style: 'cancel' },
+    ]
+  );
+
+  return pdfFile.uri;
 }
 
 /**
- * Generates a CSV file compatible with Excel and opens the Android Save / Share sheet.
+ * Generates a CSV file compatible with Excel and presents Save to Phone / Share options.
  */
 export async function exportCsvAndShare(filename, headers, rows) {
   const escape = (val) => {
@@ -46,14 +148,45 @@ export async function exportCsvAndShare(filename, headers, rows) {
   const cleanName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
   const csvFile = new File(Paths.cache, cleanName);
   csvFile.create({ overwrite: true });
-  csvFile.writeSync(csvContent);
+  await csvFile.write(csvContent);
 
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(csvFile.uri, {
-      mimeType: 'text/csv',
-      dialogTitle: cleanName,
-    });
-  }
+  Alert.alert(
+    'Excel (CSV) Ready',
+    `${cleanName} has been generated.`,
+    [
+      {
+        text: 'Save to Phone',
+        onPress: async () => {
+          try {
+            const dirUri = await saveFileToPhoneFolder(csvFile, cleanName, 'text/csv');
+            if (dirUri) {
+              Alert.alert('Saved!', `${cleanName} was saved to your selected phone folder.`);
+            }
+          } catch (err) {
+            await AsyncStorage.removeItem(SAVED_DIR_KEY);
+            Alert.alert('Save Failed', err?.message || 'Could not save file to folder.');
+          }
+        },
+      },
+      {
+        text: 'Share',
+        onPress: async () => {
+          try {
+            if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(csvFile.uri, {
+                mimeType: 'text/csv',
+                dialogTitle: cleanName,
+              });
+            }
+          } catch (err) {
+            Alert.alert('Share Failed', err?.message || 'Could not share CSV.');
+          }
+        },
+      },
+      { text: 'Close', style: 'cancel' },
+    ]
+  );
+
   return csvFile.uri;
 }
 
@@ -155,43 +288,49 @@ export function buildInvoiceHtml(sale, customer) {
 }
 
 /**
- * Builds crisp A4 HTML for Reports & Transaction History PDF export.
+ * Builds crisp A4 HTML table report for Sales/Purchase/P&L/Transaction History PDF exports.
  */
 export function buildTableReportHtml({ title, subtitle, summaryCards = [], headers = [], rows = [] }) {
-  const cardsHtml = summaryCards
-    .map(
-      (c) => `
-      <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
-        <div style="font-size:11px;color:#64748b;">${c.label}</div>
-        <div style="font-size:15px;font-weight:800;color:#0B3C78;margin-top:3px;">${c.value}</div>
+  const cardsHtml = summaryCards.length
+    ? `<div style="display:flex;gap:10px;margin-bottom:16px;">
+        ${summaryCards
+          .map(
+            (c) => `
+          <div style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+            <div style="font-size:10px;color:#64748b;font-weight:700;">${c.label}</div>
+            <div style="font-size:14px;font-weight:800;color:#0B3C78;margin-top:3px;">${c.value}</div>
+          </div>`
+          )
+          .join('')}
       </div>`
-    )
-    .join('');
-
-  const ths = headers.map((h) => `<th style="padding:8px;background:#f1f5f9;text-align:left;font-size:11px;">${h}</th>`).join('');
-  const trs = rows
-    .map(
-      (r) =>
-        `<tr>${r
-          .map((cell) => `<td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:11px;">${cell}</td>`)
-          .join('')}</tr>`
-    )
-    .join('');
+    : '';
 
   return `
   <!DOCTYPE html>
   <html>
-  <head><meta charset="utf-8" /></head>
-  <body style="font-family:Arial,sans-serif;padding:24px;color:#0f172a;">
-    <div style="border-bottom:2px solid #0B3C78;padding-bottom:10px;margin-bottom:14px;">
-      <div style="font-size:18px;font-weight:800;color:#0B3C78;">${BUSINESS_PROFILE.storeName}</div>
-      <div style="font-size:14px;font-weight:700;margin-top:4px;">${title}</div>
-      <div style="font-size:11px;color:#64748b;">${subtitle || ''}</div>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font-family: Arial, sans-serif; padding: 22px; color: #0f172a; font-size: 12px; }
+      .top { border-bottom: 2px solid #0B3C78; padding-bottom: 10px; margin-bottom: 14px; }
+      h1 { margin: 0; font-size: 18px; color: #0B3C78; }
+      .sub { color: #475569; margin-top: 3px; font-size: 11px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+      th { background: #0B3C78; color: #fff; padding: 7px 8px; text-align: left; font-size: 11px; }
+      td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; vertical-align: top; }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <h1>${BUSINESS_PROFILE.storeName} — ${title}</h1>
+      <div class="sub">${subtitle || ''}</div>
     </div>
-    ${cardsHtml ? `<div style="display:flex;gap:10px;margin-bottom:16px;">${cardsHtml}</div>` : ''}
-    <table style="width:100%;border-collapse:collapse;">
-      <thead><tr>${ths}</tr></thead>
-      <tbody>${trs}</tbody>
+    ${cardsHtml}
+    <table>
+      <thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${rows.map((r) => `<tr>${r.map((cell) => `<td>${cell ?? ''}</td>`).join('')}</tr>`).join('')}
+      </tbody>
     </table>
   </body>
   </html>`;

@@ -8,6 +8,7 @@ import {
   ScrollView,
   Image,
   Share,
+  Alert,
   StyleSheet,
 } from 'react-native';
 import { X, Download, Share2, Edit3, Check } from 'lucide-react-native';
@@ -80,7 +81,7 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
       const html = buildInvoiceHtml(sale, customer);
       await exportHtmlToPdfAndShare(html, `Invoice_${sale.invoiceNo}.pdf`);
     } catch (err) {
-      showToast(err.message || 'PDF generation failed', 'error');
+      Alert.alert('PDF Error', err?.message || 'PDF generation failed');
     } finally {
       setDownloading(false);
     }

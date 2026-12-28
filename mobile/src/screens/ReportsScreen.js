@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Alert, StyleSheet } from 'react-native';
 import {
   BarChart3,
   Download,
@@ -25,8 +25,9 @@ import {
 } from '../utils/mobileExport';
 
 export const ReportsScreen = ({ navigation }) => {
-  const { sales, purchases, expenses, customers, suppliers, showToast } = useApp();
+  const { sales, purchases, expenses, customers, suppliers } = useApp();
   const [preset, setPreset] = useState('This Month');
+  const [exporting, setExporting] = useState(false);
 
   const filteredSales = useMemo(
     () => sales.filter((s) => isWithinDatePreset(s.date, preset)),
@@ -48,59 +49,73 @@ export const ReportsScreen = ({ navigation }) => {
   const pendingAmt = filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0);
 
   const exportSalesCsv = async () => {
-    await exportCsvAndShare(
-      `Sales_Report_${preset.replace(/\s+/g, '_')}`,
-      ['Invoice No', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status'],
-      filteredSales.map((s) => [
-        s.invoiceNo,
-        s.date,
-        s.customerName,
-        s.total,
-        Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
-        s.balance,
-        s.status,
-      ])
-    );
-    showToast('Sales Report CSV ready');
+    try {
+      await exportCsvAndShare(
+        `Sales_Report_${preset.replace(/\s+/g, '_')}`,
+        ['Invoice No', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status'],
+        filteredSales.map((s) => [
+          s.invoiceNo,
+          s.date,
+          s.customerName,
+          s.total,
+          Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+          s.balance,
+          s.status,
+        ])
+      );
+    } catch (err) {
+      Alert.alert('Export Error', err?.message || 'Could not export Sales CSV');
+    }
   };
 
   const exportPurchasesCsv = async () => {
-    await exportCsvAndShare(
-      `Purchase_Report_${preset.replace(/\s+/g, '_')}`,
-      ['Bill No', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
-      filteredPurchases.map((p) => [
-        p.billNo,
-        p.date,
-        p.supplierName,
-        p.total,
-        Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
-        p.balance,
-        p.status,
-      ])
-    );
-    showToast('Purchase Report CSV ready');
+    try {
+      await exportCsvAndShare(
+        `Purchase_Report_${preset.replace(/\s+/g, '_')}`,
+        ['Bill No', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
+        filteredPurchases.map((p) => [
+          p.billNo,
+          p.date,
+          p.supplierName,
+          p.total,
+          Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
+          p.balance,
+          p.status,
+        ])
+      );
+    } catch (err) {
+      Alert.alert('Export Error', err?.message || 'Could not export Purchase CSV');
+    }
   };
 
   const exportSummaryPdf = async (title = 'Business Summary Report') => {
-    const html = buildTableReportHtml({
-      title,
-      subtitle: `Period: ${preset}`,
-      summaryCards: [
-        { label: 'Total Sales', value: formatCurrency(totalSales) },
-        { label: 'Total Purchases', value: formatCurrency(totalPurchases) },
-        { label: 'Net Profit', value: formatCurrency(netProfit) },
-        { label: 'Pending', value: formatCurrency(pendingAmt) },
-      ],
-      headers: ['Metric', 'Value'],
-      rows: [
-        ['Total Sales', formatCurrency(totalSales)],
-        ['Total Purchases', formatCurrency(totalPurchases)],
-        ['Operating Expenses', formatCurrency(totalExp)],
-        ['Net Profit', formatCurrency(netProfit)],
-        ['Pending Receivables', formatCurrency(pendingAmt)],
-      ],
-    });
-    await exportHtmlToPdfAndShare(html, `${title.replace(/\s+/g, '_')}.pdf`);
+    if (exporting) return;
+    try {
+      setExporting(true);
+      const html = buildTableReportHtml({
+        title,
+        subtitle: `Period: ${preset}`,
+        summaryCards: [
+          { label: 'Total Sales', value: formatCurrency(totalSales) },
+          { label: 'Total Purchases', value: formatCurrency(totalPurchases) },
+          { label: 'Net Profit', value: formatCurrency(netProfit) },
+          { label: 'Pending', value: formatCurrency(pendingAmt) },
+        ],
+        headers: ['Metric', 'Value'],
+        rows: [
+          ['Total Sales', formatCurrency(totalSales)],
+          ['Total Purchases', formatCurrency(totalPurchases)],
+          ['Operating Expenses', formatCurrency(totalExp)],
+          ['Net Profit', formatCurrency(netProfit)],
+          ['Pending Receivables', formatCurrency(pendingAmt)],
+        ],
+      });
+      await exportHtmlToPdfAndShare(html, `${title.replace(/\s+/g, '_')}.pdf`);
+    } catch (err) {
+      Alert.alert('PDF Export Error', err?.message || 'Could not generate PDF');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const reportCards = [
@@ -164,9 +179,13 @@ export const ReportsScreen = ({ navigation }) => {
             <Text style={styles.bannerSub}>View, analyse & download reports</Text>
           </View>
         </View>
-        <TouchableOpacity onPress={() => exportSummaryPdf()} style={styles.expBtn}>
+        <TouchableOpacity
+          onPress={() => exportSummaryPdf()}
+          disabled={exporting}
+          style={styles.expBtn}
+        >
           <Download size={14} color={COLORS.greenActive} />
-          <Text style={styles.expBtnTxt}>Export</Text>
+          <Text style={styles.expBtnTxt}>{exporting ? '...' : 'Export'}</Text>
         </TouchableOpacity>
       </View>
 

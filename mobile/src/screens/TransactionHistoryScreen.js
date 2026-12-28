@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
+  Alert,
   StyleSheet,
 } from 'react-native';
 import {
@@ -167,9 +168,8 @@ export const TransactionHistoryScreen = ({ navigation }) => {
           l.isDeleted ? 'Deleted by Admin' : l.status,
         ])
       );
-      showToast('Transaction History Excel/CSV ready');
     } catch (err) {
-      showToast(err.message || 'Export failed', 'error');
+      Alert.alert('Export Error', err?.message || 'Export failed');
     }
   };
 
@@ -196,9 +196,8 @@ export const TransactionHistoryScreen = ({ navigation }) => {
         ]),
       });
       await exportHtmlToPdfAndShare(html, `Transaction_History_${dateMode}.pdf`);
-      showToast('Transaction History PDF ready');
     } catch (err) {
-      showToast(err.message || 'PDF export failed', 'error');
+      Alert.alert('PDF Error', err?.message || 'PDF export failed');
     } finally {
       setBusyPdf(false);
     }

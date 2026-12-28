@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
+  Alert,
   StyleSheet,
 } from 'react-native';
 import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react-native';
@@ -201,9 +202,8 @@ export const ReportDetailScreen = ({ route, navigation }) => {
         rows,
       });
       await exportHtmlToPdfAndShare(html, `${reportType.replace(/\s+/g, '_')}_${dateMode}.pdf`);
-      showToast(`${reportType} PDF ready`);
     } catch (err) {
-      showToast(err.message || 'PDF export failed', 'error');
+      Alert.alert('PDF Error', err?.message || 'PDF export failed');
     } finally {
       setBusyPdf(false);
     }
@@ -248,9 +248,8 @@ export const ReportDetailScreen = ({ route, navigation }) => {
           buildRows().map((r) => [r.left, r.sub, r.right])
         );
       }
-      showToast(`${reportType} Excel/CSV ready`);
     } catch (err) {
-      showToast(err.message || 'Export failed', 'error');
+      Alert.alert('Export Error', err?.message || 'Export failed');
     }
   };
 
