@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS sales (
   paid_amount NUMERIC(12,2) DEFAULT 0,
   balance NUMERIC(12,2) DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'Pending',
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -93,6 +95,8 @@ CREATE TABLE IF NOT EXISTS purchases (
   paid_amount NUMERIC(12,2) DEFAULT 0,
   balance NUMERIC(12,2) DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'Pending',
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -109,7 +113,8 @@ CREATE TABLE IF NOT EXISTS payments (
   amount NUMERIC(12,2) NOT NULL,
   mode TEXT DEFAULT 'Cash',
   notes TEXT DEFAULT '',
-  product_ids JSONB DEFAULT '[]'::jsonb,
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

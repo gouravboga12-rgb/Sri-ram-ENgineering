@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { HandCoins, Plus } from 'lucide-react';
+import { HandCoins, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
-  const { payments, customers, suppliers } = useApp();
+  const { payments, customers, suppliers, deletePayment } = useApp();
   const [tab, setTab] = useState('All');
 
   const custAdvances = customers.reduce((s, c) => s + Number(c.advanceBalance || 0), 0);
@@ -84,9 +84,26 @@ export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
                 {formatDate(p.date)} • {p.mode} {p.refBillNo !== '-' ? `• Ref: ${p.refBillNo}` : ''}
               </p>
             </div>
-            <span className="text-sm font-extrabold text-slate-900 tabular-nums">
-              {formatCurrency(p.amount)}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                {formatCurrency(p.amount)}
+              </span>
+              <button
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Delete this ${p.type} of ${formatCurrency(p.amount)}? This will reverse the balance and mark it Deleted by Admin in Transaction History.`
+                    )
+                  ) {
+                    deletePayment(p.id);
+                  }
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                title="Delete Payment"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         ))}
       </div>

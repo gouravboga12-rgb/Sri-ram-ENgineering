@@ -189,8 +189,8 @@ export const AppProvider = ({ children }) => {
 
   const deleteSale = async (id) => {
     await apiRequest(`/sales/${id}`, { method: 'DELETE' });
-    setData((d) => ({ ...d, sales: d.sales.filter((s) => s.id !== id) }));
-    showToast('Sale deleted', 'info');
+    await refreshAll();
+    showToast('Sale deleted & stock/balance reversed', 'info');
   };
 
   // --- Purchases ---
@@ -206,8 +206,8 @@ export const AppProvider = ({ children }) => {
 
   const deletePurchase = async (id) => {
     await apiRequest(`/purchases/${id}`, { method: 'DELETE' });
-    setData((d) => ({ ...d, purchases: d.purchases.filter((p) => p.id !== id) }));
-    showToast('Purchase deleted', 'info');
+    await refreshAll();
+    showToast('Purchase deleted & stock/balance reversed', 'info');
   };
 
   // --- Payments & Advances ---
@@ -218,6 +218,12 @@ export const AppProvider = ({ children }) => {
     });
     await refreshAll();
     showToast(`${payInput.type} of ₹${Number(payInput.amount).toLocaleString('en-IN')} recorded`);
+  };
+
+  const deletePayment = async (id) => {
+    await apiRequest(`/payments/${id}`, { method: 'DELETE' });
+    await refreshAll();
+    showToast('Payment deleted & balance restored', 'info');
   };
 
   // --- Account Ledger ---
@@ -272,6 +278,10 @@ export const AppProvider = ({ children }) => {
     showToast('Expense deleted', 'info');
   };
 
+  const activeSales = data.sales.filter((s) => !s.isDeleted);
+  const activePurchases = data.purchases.filter((p) => !p.isDeleted);
+  const activePayments = data.payments.filter((p) => !p.isDeleted);
+
   return (
     <AppContext.Provider
       value={{
@@ -279,6 +289,12 @@ export const AppProvider = ({ children }) => {
         isAuthenticated,
         loading,
         ...data,
+        sales: activeSales,
+        purchases: activePurchases,
+        payments: activePayments,
+        allSales: data.sales,
+        allPurchases: data.purchases,
+        allPayments: data.payments,
         toast,
         showToast,
         login,
@@ -298,6 +314,7 @@ export const AppProvider = ({ children }) => {
         savePurchase,
         deletePurchase,
         recordPayment,
+        deletePayment,
         saveAccountEntry,
         recordAccountInstallment,
         deleteAccountEntry,

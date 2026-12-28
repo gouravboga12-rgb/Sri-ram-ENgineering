@@ -85,6 +85,8 @@ const mapSale = (r) => ({
   paidAmount: Number(r.paid_amount || 0),
   balance: Number(r.balance || 0),
   status: r.status,
+  isDeleted: Boolean(r.is_deleted),
+  deletedAt: r.deleted_at || null,
 });
 
 const mapPurchase = (r) => ({
@@ -100,6 +102,8 @@ const mapPurchase = (r) => ({
   paidAmount: Number(r.paid_amount || 0),
   balance: Number(r.balance || 0),
   status: r.status,
+  isDeleted: Boolean(r.is_deleted),
+  deletedAt: r.deleted_at || null,
 });
 
 const mapPayment = (r) => ({
@@ -115,6 +119,8 @@ const mapPayment = (r) => ({
   amount: Number(r.amount || 0),
   mode: r.mode,
   notes: r.notes,
+  isDeleted: Boolean(r.is_deleted),
+  deletedAt: r.deleted_at || null,
 });
 
 const mapAccountEntry = (r) => ({
@@ -511,11 +517,67 @@ app.post('/api/sales', authMiddleware, async (req, res) => {
 });
 
 app.delete('/api/sales/:id', authMiddleware, async (req, res) => {
+  const client = await pool.connect();
   try {
-    await pool.query('DELETE FROM sales WHERE id = $1', [req.params.id]);
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT * FROM sales WHERE id = $1', [req.params.id]);
+    const sale = rows[0];
+    if (!sale || sale.is_deleted) {
+      await client.query('COMMIT');
+      return res.json({ ok: true });
+    }
+
+    await client.query(
+      `UPDATE sales SET is_deleted = TRUE, deleted_at = NOW() WHERE id = $1`,
+      [sale.id]
+    );
+
+    // Restore sold stock
+    const saleItems = sale.items || [];
+    for (const line of saleItems) {
+      if (!line.itemId) continue;
+      await client.query(`UPDATE items SET stock_qty = stock_qty + $1 WHERE id = $2`, [
+        Number(line.qty) || 0,
+        line.itemId,
+      ]);
+      await client.query(
+        `INSERT INTO stock_movements (id, item_id, item_name, date, type, ref, delta, rate)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          `sm-${Date.now()}-${line.itemId}`,
+          line.itemId,
+          line.name,
+          new Date().toISOString().split('T')[0],
+          `Sale Deleted (${sale.invoice_no})`,
+          sale.invoice_no,
+          Number(line.qty) || 0,
+          Number(line.rate) || 0,
+        ]
+      );
+    }
+
+    // Restore adjusted customer advance
+    const adv = Number(sale.advance_adjusted) || 0;
+    if (adv > 0) {
+      await client.query(
+        `UPDATE customers SET advance_balance = advance_balance + $1 WHERE id = $2`,
+        [adv, sale.customer_id]
+      );
+    }
+
+    // Soft-delete linked bill payments
+    await client.query(
+      `UPDATE payments SET is_deleted = TRUE, deleted_at = NOW() WHERE ref_bill_id = $1 AND party_type = 'Customer' AND is_deleted = FALSE`,
+      [sale.id]
+    );
+
+    await client.query('COMMIT');
     res.json({ ok: true });
   } catch (err) {
+    await client.query('ROLLBACK');
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -638,11 +700,67 @@ app.post('/api/purchases', authMiddleware, async (req, res) => {
 });
 
 app.delete('/api/purchases/:id', authMiddleware, async (req, res) => {
+  const client = await pool.connect();
   try {
-    await pool.query('DELETE FROM purchases WHERE id = $1', [req.params.id]);
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT * FROM purchases WHERE id = $1', [req.params.id]);
+    const pur = rows[0];
+    if (!pur || pur.is_deleted) {
+      await client.query('COMMIT');
+      return res.json({ ok: true });
+    }
+
+    await client.query(
+      `UPDATE purchases SET is_deleted = TRUE, deleted_at = NOW() WHERE id = $1`,
+      [pur.id]
+    );
+
+    // Reverse purchased stock
+    const purItems = pur.items || [];
+    for (const line of purItems) {
+      if (!line.itemId) continue;
+      await client.query(
+        `UPDATE items SET stock_qty = GREATEST(0, stock_qty - $1) WHERE id = $2`,
+        [Number(line.qty) || 0, line.itemId]
+      );
+      await client.query(
+        `INSERT INTO stock_movements (id, item_id, item_name, date, type, ref, delta, rate)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          `sm-${Date.now()}-${line.itemId}`,
+          line.itemId,
+          line.name,
+          new Date().toISOString().split('T')[0],
+          `Purchase Deleted (${pur.bill_no})`,
+          pur.bill_no,
+          -(Number(line.qty) || 0),
+          Number(line.rate) || 0,
+        ]
+      );
+    }
+
+    // Restore adjusted supplier advance
+    const adv = Number(pur.advance_adjusted) || 0;
+    if (adv > 0) {
+      await client.query(
+        `UPDATE suppliers SET advance_paid = advance_paid + $1 WHERE id = $2`,
+        [adv, pur.supplier_id]
+      );
+    }
+
+    // Soft-delete linked bill payments
+    await client.query(
+      `UPDATE payments SET is_deleted = TRUE, deleted_at = NOW() WHERE ref_bill_id = $1 AND party_type = 'Supplier' AND is_deleted = FALSE`,
+      [pur.id]
+    );
+
+    await client.query('COMMIT');
     res.json({ ok: true });
   } catch (err) {
+    await client.query('ROLLBACK');
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -723,6 +841,77 @@ app.post('/api/payments', authMiddleware, async (req, res) => {
 
     await client.query('COMMIT');
     res.json(mapPayment(rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.delete('/api/payments/:id', authMiddleware, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT * FROM payments WHERE id = $1', [req.params.id]);
+    const pay = rows[0];
+    if (!pay || pay.is_deleted) {
+      await client.query('COMMIT');
+      return res.json({ ok: true });
+    }
+
+    await client.query(
+      `UPDATE payments SET is_deleted = TRUE, deleted_at = NOW() WHERE id = $1`,
+      [pay.id]
+    );
+
+    const amt = Number(pay.amount) || 0;
+    if (pay.type === 'Advance') {
+      if (pay.party_type === 'Customer') {
+        await client.query(
+          `UPDATE customers SET advance_balance = GREATEST(0, advance_balance - $1) WHERE id = $2`,
+          [amt, pay.party_id]
+        );
+      } else {
+        await client.query(
+          `UPDATE suppliers SET advance_paid = GREATEST(0, advance_paid - $1) WHERE id = $2`,
+          [amt, pay.party_id]
+        );
+      }
+    } else if (pay.type === 'Bill Payment' && pay.ref_bill_id) {
+      if (pay.party_type === 'Customer') {
+        const { rows: sRows } = await client.query('SELECT * FROM sales WHERE id = $1', [
+          pay.ref_bill_id,
+        ]);
+        if (sRows[0]) {
+          const sale = sRows[0];
+          const newPaid = Math.max(0, Number(sale.paid_amount) - amt);
+          const newBal = Math.max(0, Number(sale.total) - Number(sale.advance_adjusted) - newPaid);
+          const status = computeStatus(sale.total, newPaid, sale.advance_adjusted);
+          await client.query(
+            `UPDATE sales SET paid_amount=$1, balance=$2, status=$3 WHERE id=$4`,
+            [newPaid, newBal, status, sale.id]
+          );
+        }
+      } else {
+        const { rows: pRows } = await client.query('SELECT * FROM purchases WHERE id = $1', [
+          pay.ref_bill_id,
+        ]);
+        if (pRows[0]) {
+          const pur = pRows[0];
+          const newPaid = Math.max(0, Number(pur.paid_amount) - amt);
+          const newBal = Math.max(0, Number(pur.total) - Number(pur.advance_adjusted) - newPaid);
+          const status = computeStatus(pur.total, newPaid, pur.advance_adjusted);
+          await client.query(
+            `UPDATE purchases SET paid_amount=$1, balance=$2, status=$3 WHERE id=$4`,
+            [newPaid, newBal, status, pur.id]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    res.json({ ok: true });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(500).json({ error: err.message });

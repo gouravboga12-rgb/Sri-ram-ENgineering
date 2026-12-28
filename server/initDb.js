@@ -16,6 +16,12 @@ export async function initDatabase() {
       await pool.query(`ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS product_ids JSONB DEFAULT '[]'::jsonb`);
       await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_percent NUMERIC(5,2) DEFAULT 0`);
       await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_amount NUMERIC(12,2) DEFAULT 0`);
+      await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
       return;
     }
   } catch {
