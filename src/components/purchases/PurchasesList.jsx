@@ -9,6 +9,9 @@ import {
   Trash2,
   Hourglass,
   Coins,
+  Eye,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -17,12 +20,14 @@ import { StatusBadge } from '../common/StatusBadge';
 export const PurchasesList = ({
   onOpenNewPurchase,
   onEditPurchase,
+  onOpenPurchaseDetail,
   onRecordBillPayment,
 }) => {
   const { purchases, deletePurchase } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
   const [page, setPage] = useState(1);
   const pageSize = 5;
 
@@ -69,7 +74,7 @@ export const PurchasesList = ({
 
   return (
     <div className="space-y-3">
-      {/* Banner Matching Reference Screen */}
+      {/* Banner */}
       <div className="-mx-3 -mt-3 px-4 py-3.5 bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] text-white flex items-center justify-between gap-3 shadow">
         <div className="flex items-center gap-2.5">
           <Package className="w-6 h-6" />
@@ -119,7 +124,7 @@ export const PurchasesList = ({
         ))}
       </div>
 
-      {/* 3-Stat Summary Strip (Mobile-Friendly) */}
+      {/* 3-Stat Summary Strip */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-2.5 rounded-xl bg-[#E8F2FC] border border-[#C6DCF4]">
           <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
@@ -152,94 +157,166 @@ export const PurchasesList = ({
         </div>
       </div>
 
-      {/* Purchases Cards */}
-      <div className="space-y-2">
-        {paginated.map((pur) => (
-          <div
-            key={pur.id}
-            className="bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex items-center justify-between gap-2 relative"
-          >
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div
-                className={`px-2 py-2 rounded-lg border text-center shrink-0 w-20 ${badgeTone(
-                  pur.status
-                )}`}
-              >
-                <Package className="w-4 h-4 mx-auto mb-0.5" />
-                <span className="block text-[10px] font-extrabold tracking-tight">
-                  {pur.billNo}
-                </span>
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 font-medium">
-                  {formatDate(pur.date)}, {pur.time}
-                </p>
-                <p className="text-xs font-extrabold text-brand-navy truncate">
-                  Supplier: {pur.supplierName}
-                </p>
-                <p className="text-[11px] text-slate-500 truncate">
-                  Items: {pur.items.map((i) => i.name).join(', ')} ({pur.items.length})
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <div className="text-right">
-                <p className="text-sm font-extrabold text-slate-900 tabular-nums">
-                  {formatCurrency(pur.total)}
-                </p>
-                <StatusBadge status={pur.status} />
-              </div>
-
-              <div className="relative">
-                <button
-                  onClick={() => setOpenMenuId(openMenuId === pur.id ? null : pur.id)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+      {/* Clearer Purchases Cards with Expandable Products */}
+      <div className="space-y-2.5">
+        {paginated.map((pur) => {
+          const settled = Number(pur.paidAmount || 0) + Number(pur.advanceAdjusted || 0);
+          const isExpanded = expandedId === pur.id;
+          return (
+            <div
+              key={pur.id}
+              className="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-2.5 relative"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  onClick={() => onOpenPurchaseDetail(pur.id)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
                 >
-                  <MoreVertical className="w-4 h-4" />
-                </button>
-
-                {openMenuId === pur.id && (
-                  <div className="absolute right-0 top-7 w-40 bg-white rounded-xl shadow-xl border border-slate-200 p-1 z-30">
-                    {pur.balance > 0 && (
-                      <button
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          onRecordBillPayment('Supplier', pur);
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-brand-green hover:bg-emerald-50 rounded-lg"
-                      >
-                        <IndianRupee className="w-3.5 h-3.5" />
-                        Record Payment
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        onEditPurchase(pur);
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      Edit Purchase
-                    </button>
-                    <button
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        if (window.confirm(`Delete ${pur.billNo}?`)) deletePurchase(pur.id);
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete
-                    </button>
+                  <div
+                    className={`px-2 py-2 rounded-lg border text-center shrink-0 w-20 ${badgeTone(
+                      pur.status
+                    )}`}
+                  >
+                    <Package className="w-4 h-4 mx-auto mb-0.5" />
+                    <span className="block text-[10px] font-extrabold tracking-tight">
+                      {pur.billNo}
+                    </span>
                   </div>
+
+                  <div className="min-w-0">
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      {formatDate(pur.date)}, {pur.time}
+                    </p>
+                    <p className="text-xs sm:text-sm font-extrabold text-brand-navy truncate">
+                      Supplier: {pur.supplierName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {pur.items.map((i) => i.name).join(', ')} ({pur.items.length})
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <StatusBadge status={pur.status} />
+                  <div className="relative">
+                    <button
+                      onClick={() => setOpenMenuId(openMenuId === pur.id ? null : pur.id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+
+                    {openMenuId === pur.id && (
+                      <div className="absolute right-0 top-7 w-40 bg-white rounded-xl shadow-xl border border-slate-200 p-1 z-30">
+                        <button
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onEditPurchase(pur);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Edit Purchase
+                        </button>
+                        <button
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            if (window.confirm(`Delete ${pur.billNo}?`)) deletePurchase(pur.id);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Column Financial Strip */}
+              <div className="grid grid-cols-3 gap-2 p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
+                <div>
+                  <span className="block text-[10px] text-slate-500">Bill Total</span>
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    {formatCurrency(pur.total)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-500">Paid (+ Adv)</span>
+                  <span className="text-xs font-extrabold text-[#266A15] tabular-nums">
+                    {formatCurrency(settled)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-500">Balance Due</span>
+                  <span
+                    className={`text-xs font-extrabold tabular-nums ${
+                      pur.balance > 0 ? 'text-rose-600' : 'text-[#266A15]'
+                    }`}
+                  >
+                    {formatCurrency(pur.balance)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Expandable Products Breakdown */}
+              {isExpanded && (
+                <div className="rounded-lg bg-blue-50/50 border border-blue-200/70 p-2.5 space-y-1.5">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-brand-navy">
+                    Purchased Products from {pur.supplierName}
+                  </p>
+                  {pur.items.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between text-xs border-t border-blue-100 pt-1"
+                    >
+                      <span className="font-semibold text-slate-800 truncate pr-2">
+                        {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                      </span>
+                      <span className="font-extrabold text-slate-900 tabular-nums shrink-0">
+                        {formatCurrency(item.total)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Quick Actions */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setExpandedId(isExpanded ? null : pur.id)}
+                    className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-brand-navy text-[11px] font-bold flex items-center gap-1"
+                  >
+                    {isExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                    Items ({pur.items.length})
+                  </button>
+                  <button
+                    onClick={() => onOpenPurchaseDetail(pur.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Bill & Ledger
+                  </button>
+                </div>
+                {pur.balance > 0 && (
+                  <button
+                    onClick={() => onRecordBillPayment('Supplier', pur)}
+                    className="px-2.5 py-1 rounded-lg bg-[#3B871A] hover:bg-[#266A15] text-white text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <IndianRupee className="w-3.5 h-3.5" />
+                    Pay Due
+                  </button>
                 )}
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Pagination */}

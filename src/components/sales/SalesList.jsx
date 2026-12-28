@@ -11,6 +11,8 @@ import {
   Hourglass,
   Wallet,
   Eye,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -27,6 +29,7 @@ export const SalesList = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
   const [page, setPage] = useState(1);
   const pageSize = 5;
 
@@ -160,6 +163,7 @@ export const SalesList = ({
       <div className="space-y-2.5">
         {paginated.map((sale) => {
           const settled = Number(sale.paidAmount || 0) + Number(sale.advanceAdjusted || 0);
+          const isExpanded = expandedId === sale.id;
           return (
             <div
               key={sale.id}
@@ -258,15 +262,50 @@ export const SalesList = ({
                 </div>
               </div>
 
+              {/* Expandable Sold Products Breakdown */}
+              {isExpanded && (
+                <div className="rounded-lg bg-emerald-50/50 border border-emerald-200/70 p-2.5 space-y-1.5">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#266A15]">
+                    Sold Products to {sale.customerName}
+                  </p>
+                  {sale.items.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between text-xs border-t border-emerald-100 pt-1"
+                    >
+                      <span className="font-semibold text-slate-800 truncate pr-2">
+                        {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                      </span>
+                      <span className="font-extrabold text-slate-900 tabular-nums shrink-0">
+                        {formatCurrency(item.total)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* Quick Actions */}
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <button
-                  onClick={() => onOpenSaleDetail(sale.id)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Bill & Ledger
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setExpandedId(isExpanded ? null : sale.id)}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#266A15] text-[11px] font-bold flex items-center gap-1"
+                  >
+                    {isExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                    Items ({sale.items.length})
+                  </button>
+                  <button
+                    onClick={() => onOpenSaleDetail(sale.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Bill & Ledger
+                  </button>
+                </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => onOpenInvoice(sale)}

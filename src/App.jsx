@@ -9,6 +9,7 @@ import { SalesList } from './components/sales/SalesList';
 import { SaleDetailPage } from './components/sales/SaleDetailPage';
 import { SaleFormModal } from './components/sales/SaleFormModal';
 import { PurchasesList } from './components/purchases/PurchasesList';
+import { PurchaseDetailPage } from './components/purchases/PurchaseDetailPage';
 import { PurchaseFormModal } from './components/purchases/PurchaseFormModal';
 import { ReportsPage } from './components/reports/ReportsPage';
 import { ProfitLossPage } from './components/reports/ProfitLossPage';
@@ -32,6 +33,8 @@ const MainRouter = () => {
   const [payModal, setPayModal] = useState({ open: false, partyType: 'Customer', bill: null });
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [selectedSaleId, setSelectedSaleId] = useState(null);
+  const [selectedPurchaseId, setSelectedPurchaseId] = useState(null);
+  const [selectedSupplierLedgerId, setSelectedSupplierLedgerId] = useState(null);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
 
   if (!isAuthenticated) {
@@ -84,10 +87,24 @@ const MainRouter = () => {
           />
         );
       case 'purchases':
+        if (selectedPurchaseId) {
+          return (
+            <PurchaseDetailPage
+              purchaseId={selectedPurchaseId}
+              onBack={() => setSelectedPurchaseId(null)}
+              onOpenSupplierLedger={(supId) => {
+                setSelectedPurchaseId(null);
+                setSelectedSupplierLedgerId(supId);
+                setRoute('suppliers');
+              }}
+            />
+          );
+        }
         return (
           <PurchasesList
             onOpenNewPurchase={openNewPurchase}
             onEditPurchase={openEditPurchase}
+            onOpenPurchaseDetail={(id) => setSelectedPurchaseId(id)}
             onRecordBillPayment={openBillPayment}
           />
         );
@@ -98,7 +115,13 @@ const MainRouter = () => {
       case 'customers':
         return <PartiesPage kind="Customer" />;
       case 'suppliers':
-        return <PartiesPage kind="Supplier" />;
+        return (
+          <PartiesPage
+            kind="Supplier"
+            initialPartyId={selectedSupplierLedgerId}
+            onClearInitialParty={() => setSelectedSupplierLedgerId(null)}
+          />
+        );
       case 'inventory':
         return <InventoryPage />;
       case 'account-ledger':
@@ -120,6 +143,10 @@ const MainRouter = () => {
             onOpenSaleDetail={(id) => {
               setSelectedSaleId(id);
               setRoute('sales');
+            }}
+            onOpenPurchaseDetail={(id) => {
+              setSelectedPurchaseId(id);
+              setRoute('purchases');
             }}
           />
         );

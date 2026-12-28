@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS customers (
   address TEXT DEFAULT '',
   advance_balance NUMERIC(12,2) DEFAULT 0,
   notes TEXT DEFAULT '',
+  product_ids JSONB DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
   address TEXT DEFAULT '',
   advance_paid NUMERIC(12,2) DEFAULT 0,
   notes TEXT DEFAULT '',
+  product_ids JSONB DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -66,6 +68,8 @@ CREATE TABLE IF NOT EXISTS sales (
   customer_id TEXT NOT NULL,
   customer_name TEXT NOT NULL,
   items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  gst_percent NUMERIC(5,2) DEFAULT 0,
+  gst_amount NUMERIC(12,2) DEFAULT 0,
   total NUMERIC(12,2) DEFAULT 0,
   advance_adjusted NUMERIC(12,2) DEFAULT 0,
   paid_amount NUMERIC(12,2) DEFAULT 0,
@@ -82,6 +86,8 @@ CREATE TABLE IF NOT EXISTS purchases (
   supplier_id TEXT NOT NULL,
   supplier_name TEXT NOT NULL,
   items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  gst_percent NUMERIC(5,2) DEFAULT 0,
+  gst_amount NUMERIC(12,2) DEFAULT 0,
   total NUMERIC(12,2) DEFAULT 0,
   advance_adjusted NUMERIC(12,2) DEFAULT 0,
   paid_amount NUMERIC(12,2) DEFAULT 0,
@@ -103,6 +109,7 @@ CREATE TABLE IF NOT EXISTS payments (
   amount NUMERIC(12,2) NOT NULL,
   mode TEXT DEFAULT 'Cash',
   notes TEXT DEFAULT '',
+  product_ids JSONB DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

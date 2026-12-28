@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react';
 import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
-import { downloadCSV, printCurrentView } from '../../utils/exportUtils';
+import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const ReportDetailPage = ({
@@ -24,6 +24,24 @@ export const ReportDetailPage = ({
   const [singleDate, setSingleDate] = useState(getTodayISO());
   const [fromDate, setFromDate] = useState('2026-12-01');
   const [toDate, setToDate] = useState(getTodayISO());
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const reportRef = useRef(null);
+
+  const handleDownloadPdf = async () => {
+    if (!reportRef.current || downloadingPdf) return;
+    try {
+      setDownloadingPdf(true);
+      await exportElementToPdf({
+        element: reportRef.current,
+        filename: `${reportType.replace(/\s+/g, '_')}_${dateMode}.pdf`,
+      });
+      onShowToast?.(`${reportType} PDF downloaded`);
+    } catch (err) {
+      onShowToast?.(err.message || 'PDF download failed', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const dateBounds = useMemo(() => {
     const today = getTodayISO();
@@ -206,11 +224,12 @@ export const ReportDetailPage = ({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
-            onClick={() => printCurrentView(reportType.replace(/\s+/g, '_'))}
-            className="px-2.5 py-1.5 rounded-lg bg-white text-rose-700 text-xs font-bold flex items-center gap-1"
+            onClick={handleDownloadPdf}
+            disabled={downloadingPdf}
+            className="px-2.5 py-1.5 rounded-lg bg-white text-rose-700 text-xs font-bold flex items-center gap-1 disabled:opacity-60"
           >
             <Download className="w-3.5 h-3.5" />
-            PDF
+            {downloadingPdf ? '...' : 'PDF'}
           </button>
           <button
             onClick={handleExportExcel}
@@ -270,6 +289,8 @@ export const ReportDetailPage = ({
         </div>
       )}
 
+      {/* PDF Exportable Body */}
+      <div ref={reportRef} className="space-y-3">
       {/* Summary Strip for Sales / Purchase Reports */}
       {summaryStats && (
         <div className="grid grid-cols-3 gap-2">
@@ -374,6 +395,7 @@ export const ReportDetailPage = ({
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -18,6 +18,7 @@ export const SaleFormModal = ({
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
   const [paymentMode, setPaymentMode] = useState('Cash');
+  const [gstPercent, setGstPercent] = useState(0);
 
   // Inline Customer & Product creation (no stacked popups)
   const [showInlineCust, setShowInlineCust] = useState(false);
@@ -46,6 +47,7 @@ export const SaleFormModal = ({
       setAdvanceAdjusted(editingSale.advanceAdjusted || 0);
       setPaidAmount(editingSale.paidAmount || 0);
       setPaymentMode(editingSale.paymentMode || 'Cash');
+      setGstPercent(editingSale.gstPercent || 0);
     } else {
       const firstCust = customers[0];
       const firstItem = items[0];
@@ -67,12 +69,15 @@ export const SaleFormModal = ({
       setAdvanceAdjusted(0);
       setPaidAmount(0);
       setPaymentMode('Cash');
+      setGstPercent(0);
     }
   }, [isOpen, editingSale]);
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const availAdvance = Number(selectedCustomer?.advanceBalance || 0);
-  const grandTotal = lines.reduce((sum, l) => sum + Number(l.total || 0), 0);
+  const subtotal = lines.reduce((sum, l) => sum + Number(l.total || 0), 0);
+  const gstAmount = Math.round(subtotal * ((Number(gstPercent) || 0) / 100) * 100) / 100;
+  const grandTotal = Math.round((subtotal + gstAmount) * 100) / 100;
   const effectiveAdv = availAdvance > 0 ? Math.min(Number(advanceAdjusted) || 0, availAdvance, grandTotal) : 0;
   const balance = Math.max(0, grandTotal - effectiveAdv - (Number(paidAmount) || 0));
 
@@ -164,6 +169,7 @@ export const SaleFormModal = ({
       advanceAdjusted: effectiveAdv,
       paidAmount: Number(paidAmount) || 0,
       paymentMode,
+      gstPercent: Number(gstPercent) || 0,
     });
     onClose();
     if (openInvoiceOnSave && saved && onInvoiceGenerated) {
@@ -430,11 +436,53 @@ export const SaleFormModal = ({
           )}
         </div>
 
-        <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between text-sm font-bold text-slate-900">
-            <span>Grand Total</span>
-            <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
-          </div>
+          <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-700">GST:</span>
+                <button
+                  type="button"
+                  onClick={() => setGstPercent(0)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                    Number(gstPercent) === 0
+                      ? 'bg-brand-navy text-white border-brand-navy'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  No GST
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGstPercent(18)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                    Number(gstPercent) === 18
+                      ? 'bg-[#3B871A] text-white border-[#3B871A]'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  18% GST
+                </button>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={gstPercent || ''}
+                  onChange={(e) => setGstPercent(e.target.value === '' ? 0 : Number(e.target.value))}
+                  placeholder="%"
+                  className="w-14 px-2 py-1 rounded-lg border border-slate-200 text-xs text-right bg-white"
+                />
+              </div>
+              <div className="text-right">
+                {gstAmount > 0 && (
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    Sub: {formatCurrency(subtotal)} + GST: {formatCurrency(gstAmount)}
+                  </p>
+                )}
+                <p className="text-sm font-extrabold text-slate-900 tabular-nums">
+                  Total: {formatCurrency(grandTotal)}
+                </p>
+              </div>
+            </div>
 
           <div className={`grid grid-cols-1 ${availAdvance > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
             {availAdvance > 0 && (

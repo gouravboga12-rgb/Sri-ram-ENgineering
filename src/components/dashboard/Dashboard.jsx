@@ -48,7 +48,7 @@ export const Dashboard = ({
     }));
     return [...sList, ...pList]
       .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .slice(0, 5);
+      .slice(0, 6);
   }, [sales, purchases]);
 
   return (

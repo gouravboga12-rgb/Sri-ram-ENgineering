@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, UserPlus, Check, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, Trash2, UserPlus, Check, X, CheckSquare, Square } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, getTodayISO } from '../../utils/formatters';
@@ -11,10 +11,17 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
   const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
+  const [showAllProducts, setShowAllProducts] = useState(false);
 
   // Inline Supplier & Product creation (no stacked popups)
   const [showInlineSup, setShowInlineSup] = useState(false);
-  const [inlineSup, setInlineSup] = useState({ name: '', phone: '', address: '', advance: 0 });
+  const [inlineSup, setInlineSup] = useState({
+    name: '',
+    phone: '',
+    address: '',
+    advance: 0,
+    productIds: [],
+  });
   const [savingSup, setSavingSup] = useState(false);
 
   const [inlineProdIdx, setInlineProdIdx] = useState(null);
@@ -28,10 +35,19 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
   });
   const [savingProd, setSavingProd] = useState(false);
 
+  const selectedSupplier = suppliers.find((s) => s.id === supplierId);
+  const mappedIds = selectedSupplier?.productIds || [];
+
+  const availableItems = useMemo(() => {
+    if (showAllProducts || mappedIds.length === 0) return items;
+    return items.filter((it) => mappedIds.includes(it.id));
+  }, [items, mappedIds, showAllProducts]);
+
   useEffect(() => {
     if (!isOpen) return;
     setShowInlineSup(false);
     setInlineProdIdx(null);
+    setShowAllProducts(false);
     if (editingPurchase) {
       setSupplierId(editingPurchase.supplierId);
       setDate(editingPurchase.date);
@@ -40,7 +56,10 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
       setPaidAmount(editingPurchase.paidAmount || 0);
     } else {
       const firstSup = suppliers[0];
-      const firstItem = items[0];
+      const supMapped = firstSup?.productIds || [];
+      const supItems =
+        supMapped.length > 0 ? items.filter((i) => supMapped.includes(i.id)) : items;
+      const firstItem = supItems[0] || items[0];
       setSupplierId(firstSup?.id || '');
       setDate(getTodayISO());
       setLines(
@@ -61,10 +80,10 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
     }
   }, [isOpen, editingPurchase]);
 
-  const selectedSupplier = suppliers.find((s) => s.id === supplierId);
   const availAdvance = Number(selectedSupplier?.advancePaid || 0);
   const grandTotal = lines.reduce((sum, l) => sum + Number(l.total || 0), 0);
-  const effectiveAdv = availAdvance > 0 ? Math.min(Number(advanceAdjusted) || 0, availAdvance, grandTotal) : 0;
+  const effectiveAdv =
+    availAdvance > 0 ? Math.min(Number(advanceAdjusted) || 0, availAdvance, grandTotal) : 0;
   const balance = Math.max(0, grandTotal - effectiveAdv - (Number(paidAmount) || 0));
 
   const updateLine = (idx, patch) => {
@@ -96,6 +115,16 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
     setShowInlineSup(false);
     setSupplierId(val);
     setAdvanceAdjusted(0);
+    setShowAllProducts(false);
+  };
+
+  const toggleInlineSupProduct = (prodId) => {
+    setInlineSup((f) => ({
+      ...f,
+      productIds: f.productIds.includes(prodId)
+        ? f.productIds.filter((id) => id !== prodId)
+        : [...f.productIds, prodId],
+    }));
   };
 
   const handleSaveInlineSupplier = async () => {
@@ -105,12 +134,13 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
       const saved = await saveSupplier({
         ...inlineSup,
         advancePaid: Number(inlineSup.advance) || 0,
+        productIds: inlineSup.productIds || [],
       });
       if (saved?.id) {
         setSupplierId(saved.id);
         setAdvanceAdjusted(0);
       }
-      setInlineSup({ name: '', phone: '', address: '', advance: 0 });
+      setInlineSup({ name: '', phone: '', address: '', advance: 0, productIds: [] });
       setShowInlineSup(false);
     } finally {
       setSavingSup(false);
@@ -136,7 +166,14 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
           rate: saved.purchaseRate || 0,
         });
       }
-      setInlineProd({ name: '', brand: 'NESA', sku: '', unit: 'pcs', purchaseRate: '', saleRate: '' });
+      setInlineProd({
+        name: '',
+        brand: 'NESA',
+        sku: '',
+        unit: 'pcs',
+        purchaseRate: '',
+        saleRate: '',
+      });
       setInlineProdIdx(null);
     } finally {
       setSavingProd(false);
@@ -213,7 +250,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
           </div>
         </div>
 
-        {/* Inline Add Supplier Card (No Stacked Pop-up) */}
+        {/* Inline Add Supplier Card with Product Assignment */}
         {showInlineSup && (
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
             <div className="flex items-center justify-between">
@@ -251,12 +288,44 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
               <input
                 type="number"
                 min="0"
-                value={inlineSup.advance}
-                onChange={(e) => setInlineSup((f) => ({ ...f, advance: e.target.value }))}
+                value={inlineSup.advance || ''}
+                onChange={(e) =>
+                  setInlineSup((f) => ({
+                    ...f,
+                    advance: e.target.value === '' ? 0 : Number(e.target.value),
+                  }))
+                }
                 placeholder="Opening Advance (₹)"
                 className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
               />
             </div>
+
+            <div>
+              <p className="text-[11px] font-bold text-[#266A15] mb-1">
+                Assign Products Available from this Supplier ({inlineSup.productIds.length} selected)
+              </p>
+              <div className="max-h-32 overflow-y-auto bg-white rounded-lg border border-slate-200 divide-y divide-slate-100">
+                {items.map((it) => {
+                  const checked = inlineSup.productIds.includes(it.id);
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => toggleInlineSupProduct(it.id)}
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-left hover:bg-slate-50 text-xs"
+                    >
+                      <span className="truncate font-medium text-slate-800">{it.name}</span>
+                      {checked ? (
+                        <CheckSquare className="w-4 h-4 text-[#3B871A] shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-300 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -279,19 +348,30 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
         )}
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <label className="text-xs font-bold text-slate-700">
-              Items (Admin sets rate, adds to Inventory)
+              Items {mappedIds.length > 0 && !showAllProducts ? '(Supplier Products)' : '(All Products)'}
             </label>
-            <button
-              type="button"
-              onClick={() =>
-                setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
-              }
-              className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Line
-            </button>
+            <div className="flex items-center gap-3">
+              {mappedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllProducts((v) => !v)}
+                  className="text-[11px] font-bold text-[#266A15] underline"
+                >
+                  {showAllProducts ? 'Filter Supplier Products' : 'Show All Products'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+                }
+                className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Line
+              </button>
+            </div>
           </div>
 
           {lines.map((line, idx) => (
@@ -308,7 +388,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                   required
                 >
                   <option value="">Select item...</option>
-                  {items.map((it) => (
+                  {availableItems.map((it) => (
                     <option key={it.id} value={it.id}>
                       {it.name}
                     </option>
@@ -331,7 +411,9 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                 />
               </div>
               <div className="col-span-4 sm:col-span-2">
-                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Rate (₹)</span>
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                  Rate (₹)
+                </span>
                 <input
                   type="number"
                   min="0"

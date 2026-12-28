@@ -54,6 +54,7 @@ const mapSupplier = (r) => ({
   address: r.address,
   advancePaid: Number(r.advance_paid || 0),
   notes: r.notes,
+  productIds: Array.isArray(r.product_ids) ? r.product_ids : [],
 });
 
 const mapItem = (r) => ({
@@ -77,6 +78,8 @@ const mapSale = (r) => ({
   customerId: r.customer_id,
   customerName: r.customer_name,
   items: r.items || [],
+  gstPercent: Number(r.gst_percent || 0),
+  gstAmount: Number(r.gst_amount || 0),
   total: Number(r.total || 0),
   advanceAdjusted: Number(r.advance_adjusted || 0),
   paidAmount: Number(r.paid_amount || 0),
@@ -264,10 +267,11 @@ app.delete('/api/customers/:id', authMiddleware, async (req, res) => {
 app.post('/api/suppliers', authMiddleware, async (req, res) => {
   try {
     const s = req.body;
+    const prodIds = JSON.stringify(Array.isArray(s.productIds) ? s.productIds : []);
     if (s.id) {
       const { rows } = await pool.query(
-        `UPDATE suppliers SET name=$1, phone=$2, address=$3, advance_paid=$4, notes=$5 WHERE id=$6 RETURNING *`,
-        [s.name, s.phone, s.address || '', Number(s.advancePaid) || 0, s.notes || '', s.id]
+        `UPDATE suppliers SET name=$1, phone=$2, address=$3, advance_paid=$4, notes=$5, product_ids=$6::jsonb WHERE id=$7 RETURNING *`,
+        [s.name, s.phone, s.address || '', Number(s.advancePaid) || 0, s.notes || '', prodIds, s.id]
       );
       if (rows[0]) return res.json(mapSupplier(rows[0]));
     }
@@ -275,9 +279,9 @@ app.post('/api/suppliers', authMiddleware, async (req, res) => {
     const id = `sup-${Date.now()}`;
     const code = `SUP-${String(countRows[0].cnt + 1).padStart(3, '0')}`;
     const { rows } = await pool.query(
-      `INSERT INTO suppliers (id, code, name, phone, address, advance_paid, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [id, code, s.name, s.phone, s.address || '', Number(s.advancePaid) || 0, s.notes || '']
+      `INSERT INTO suppliers (id, code, name, phone, address, advance_paid, notes, product_ids)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING *`,
+      [id, code, s.name, s.phone, s.address || '', Number(s.advancePaid) || 0, s.notes || '', prodIds]
     );
     res.json(mapSupplier(rows[0]));
   } catch (err) {
@@ -386,7 +390,10 @@ app.post('/api/sales', authMiddleware, async (req, res) => {
     await client.query('BEGIN');
     const s = req.body;
     const items = s.items || [];
-    const total = items.reduce((sum, i) => sum + Number(i.total || 0), 0);
+    const subtotal = items.reduce((sum, i) => sum + Number(i.total || 0), 0);
+    const gstPercent = Number(s.gstPercent) || 0;
+    const gstAmount = Math.round(subtotal * (gstPercent / 100) * 100) / 100;
+    const total = Math.round((subtotal + gstAmount) * 100) / 100;
     const adv = Number(s.advanceAdjusted) || 0;
     const paid = Number(s.paidAmount) || 0;
     const balance = Math.max(0, total - adv - paid);
@@ -394,13 +401,16 @@ app.post('/api/sales', authMiddleware, async (req, res) => {
 
     if (s.id) {
       const { rows } = await client.query(
-        `UPDATE sales SET customer_id=$1, customer_name=$2, date=$3, items=$4::jsonb, total=$5, advance_adjusted=$6, paid_amount=$7, balance=$8, status=$9
-         WHERE id=$10 RETURNING *`,
+        `UPDATE sales SET invoice_no=COALESCE($1, invoice_no), customer_id=$2, customer_name=$3, date=$4, items=$5::jsonb, gst_percent=$6, gst_amount=$7, total=$8, advance_adjusted=$9, paid_amount=$10, balance=$11, status=$12
+         WHERE id=$13 RETURNING *`,
         [
+          s.invoiceNo || null,
           s.customerId,
           s.customerName,
           s.date,
           JSON.stringify(items),
+          gstPercent,
+          gstAmount,
           total,
           adv,
           paid,
@@ -421,8 +431,8 @@ app.post('/api/sales', authMiddleware, async (req, res) => {
       new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
     const { rows } = await client.query(
-      `INSERT INTO sales (id, invoice_no, date, time, customer_id, customer_name, items, total, advance_adjusted, paid_amount, balance, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12) RETURNING *`,
+      `INSERT INTO sales (id, invoice_no, date, time, customer_id, customer_name, items, gst_percent, gst_amount, total, advance_adjusted, paid_amount, balance, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [
         id,
         invoiceNo,
@@ -431,6 +441,8 @@ app.post('/api/sales', authMiddleware, async (req, res) => {
         s.customerId,
         s.customerName,
         JSON.stringify(items),
+        gstPercent,
+        gstAmount,
         total,
         adv,
         paid,

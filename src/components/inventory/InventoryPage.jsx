@@ -69,14 +69,21 @@ export const InventoryPage = () => {
     }
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    saveItem({
+    const qty = Number(form.stockQty) || 0;
+    if (!editing && qty > 0) {
+      const ok = window.confirm(
+        `Warning: Stock should normally be added via Purchases from a supplier.\n\nYou entered an opening stock of ${qty} ${form.unit}. Do you still want to add this product with ${qty} stock?`
+      );
+      if (!ok) return;
+    }
+    await saveItem({
       ...(editing || {}),
       ...form,
       purchaseRate: Number(form.purchaseRate) || 0,
       saleRate: Number(form.saleRate) || 0,
-      stockQty: Number(form.stockQty) || 0,
+      stockQty: qty,
       minStock: Number(form.minStock) || 0,
     });
     setView('list');

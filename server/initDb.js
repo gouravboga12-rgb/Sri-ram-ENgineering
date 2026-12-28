@@ -12,6 +12,10 @@ export async function initDatabase() {
   try {
     const { rows: adminRows } = await pool.query('SELECT id FROM admin_users LIMIT 1');
     if (adminRows.length > 0) {
+      // Ensure new columns exist on already-initialized databases
+      await pool.query(`ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS product_ids JSONB DEFAULT '[]'::jsonb`);
+      await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_percent NUMERIC(5,2) DEFAULT 0`);
+      await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_amount NUMERIC(12,2) DEFAULT 0`);
       return;
     }
   } catch {
