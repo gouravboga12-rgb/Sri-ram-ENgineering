@@ -140,3 +140,8 @@ CREATE TABLE IF NOT EXISTS account_entries (
   payments JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS dismissed_alerts (
+  alert_key TEXT PRIMARY KEY,
+  dismissed_at TIMESTAMPTZ DEFAULT NOW()
+);

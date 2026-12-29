@@ -24,6 +24,7 @@ export async function initDatabase() {
       await pool.query(`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
       await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`);
       await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS dismissed_alerts (alert_key TEXT PRIMARY KEY, dismissed_at TIMESTAMPTZ DEFAULT NOW())`);
       return;
     }
   } catch {

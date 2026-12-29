@@ -11,13 +11,13 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as Updates from 'expo-updates';
-import { Bell, User, ArrowLeft, KeyRound, RotateCcw, RefreshCw, LogOut, X } from 'lucide-react-native';
+import { Bell, User, ArrowLeft, KeyRound, RotateCcw, RefreshCw, LogOut, X, Trash2 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency } from '../utils/formatters';
 
 export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChangePassword }) => {
-  const { businessProfile, sales, purchases, logout, refreshAll } = useApp();
+  const { businessProfile, sales, purchases, dismissedAlerts = [], dismissAlerts, logout, refreshAll } = useApp();
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [checkingOta, setCheckingOta] = useState(false);
@@ -55,9 +55,14 @@ export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChang
     }
   };
 
-  const pendingSales = sales.filter((s) => s.status !== 'Paid');
-  const pendingPurchases = purchases.filter((p) => p.status !== 'Paid');
+  const dismissedSet = new Set(dismissedAlerts);
+  const pendingSales = sales.filter((s) => s.status !== 'Paid' && !dismissedSet.has(`sale:${s.id}`));
+  const pendingPurchases = purchases.filter((p) => p.status !== 'Paid' && !dismissedSet.has(`purchase:${p.id}`));
   const alertCount = pendingSales.length + pendingPurchases.length;
+  const allAlertKeys = [
+    ...pendingSales.map((s) => `sale:${s.id}`),
+    ...pendingPurchases.map((p) => `purchase:${p.id}`),
+  ];
 
   return (
     <View style={styles.header}>
@@ -105,44 +110,68 @@ export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChang
           <View style={styles.popoverCard}>
             <View style={styles.popHeader}>
               <Text style={styles.popTitle}>Pending Alerts ({alertCount})</Text>
-              <TouchableOpacity onPress={() => setBellOpen(false)}>
-                <X size={16} color={COLORS.textMuted} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {alertCount > 0 && (
+                  <TouchableOpacity
+                    onPress={() => dismissAlerts(allAlertKeys)}
+                    style={styles.clearAllBtn}
+                  >
+                    <Text style={styles.clearAllTxt}>Clear All</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={() => setBellOpen(false)}>
+                  <X size={16} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              </View>
             </View>
-            <ScrollView style={{ maxHeight: 260 }}>
-              {pendingSales.slice(0, 5).map((s) => (
-                <TouchableOpacity
-                  key={s.id}
-                  style={styles.alertRow}
-                  onPress={() => {
-                    setBellOpen(false);
-                    onNavigateTab?.('Sales');
-                  }}
-                >
-                  <Text style={styles.alertTitle}>
-                    {s.invoiceNo} • {s.customerName}
-                  </Text>
-                  <Text style={styles.alertDue}>Due: {formatCurrency(s.balance)}</Text>
-                </TouchableOpacity>
+            <ScrollView style={{ maxHeight: 280 }}>
+              {pendingSales.map((s) => (
+                <View key={s.id} style={styles.alertRow}>
+                  <TouchableOpacity
+                    style={{ flex: 1, minWidth: 0 }}
+                    onPress={() => {
+                      setBellOpen(false);
+                      onNavigateTab?.('Sales');
+                    }}
+                  >
+                    <Text style={styles.alertTitle} numberOfLines={1}>
+                      {s.invoiceNo} • {s.customerName}
+                    </Text>
+                    <Text style={styles.alertDue}>Due: {formatCurrency(s.balance)}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => dismissAlerts([`sale:${s.id}`])}
+                    style={styles.alertDelBtn}
+                  >
+                    <Trash2 size={14} color={COLORS.roseText} />
+                  </TouchableOpacity>
+                </View>
               ))}
-              {pendingPurchases.slice(0, 5).map((p) => (
-                <TouchableOpacity
-                  key={p.id}
-                  style={styles.alertRow}
-                  onPress={() => {
-                    setBellOpen(false);
-                    onNavigateTab?.('Purchases');
-                  }}
-                >
-                  <Text style={styles.alertTitle}>
-                    {p.billNo} • {p.supplierName}
-                  </Text>
-                  <Text style={[styles.alertDue, { color: '#B45309' }]}>
-                    Payable: {formatCurrency(p.balance)}
-                  </Text>
-                </TouchableOpacity>
+              {pendingPurchases.map((p) => (
+                <View key={p.id} style={styles.alertRow}>
+                  <TouchableOpacity
+                    style={{ flex: 1, minWidth: 0 }}
+                    onPress={() => {
+                      setBellOpen(false);
+                      onNavigateTab?.('Purchases');
+                    }}
+                  >
+                    <Text style={styles.alertTitle} numberOfLines={1}>
+                      {p.billNo} • {p.supplierName}
+                    </Text>
+                    <Text style={[styles.alertDue, { color: '#B45309' }]}>
+                      Payable: {formatCurrency(p.balance)}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => dismissAlerts([`purchase:${p.id}`])}
+                    style={styles.alertDelBtn}
+                  >
+                    <Trash2 size={14} color={COLORS.roseText} />
+                  </TouchableOpacity>
+                </View>
               ))}
-              {alertCount === 0 && <Text style={styles.emptyTxt}>All bills settled!</Text>}
+              {alertCount === 0 && <Text style={styles.emptyTxt}>All caught up! No pending alerts.</Text>}
             </ScrollView>
           </View>
         </TouchableOpacity>
@@ -302,9 +331,29 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   alertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
+  },
+  clearAllBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  clearAllTxt: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: COLORS.roseText,
+  },
+  alertDelBtn: {
+    padding: 5,
+    borderRadius: 7,
+    backgroundColor: '#FFF1F2',
   },
   alertTitle: {
     fontSize: 12,

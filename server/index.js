@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 import { pool } from './db.js';
 import { initDatabase } from './initDb.js';
+import { generateInvoicePdfBase64 } from './invoicePdf.js';
 
 dotenv.config();
 
@@ -606,7 +607,7 @@ app.post('/api/auth/reset-password-otp', async (req, res) => {
 // --- Bootstrap all data ---
 app.get('/api/bootstrap', authMiddleware, async (_req, res) => {
   try {
-    const [custs, sups, items, sales, purchases, payments, expenses, accounts, movements] =
+    const [custs, sups, items, sales, purchases, payments, expenses, accounts, movements, dismissed] =
       await Promise.all([
         pool.query('SELECT * FROM customers ORDER BY created_at DESC'),
         pool.query('SELECT * FROM suppliers ORDER BY created_at DESC'),
@@ -617,6 +618,7 @@ app.get('/api/bootstrap', authMiddleware, async (_req, res) => {
         pool.query('SELECT * FROM expenses ORDER BY date DESC, created_at DESC'),
         pool.query('SELECT * FROM account_entries ORDER BY date DESC, created_at DESC'),
         pool.query('SELECT * FROM stock_movements ORDER BY date DESC, created_at DESC LIMIT 200'),
+        pool.query('SELECT alert_key FROM dismissed_alerts ORDER BY dismissed_at DESC'),
       ]);
 
     res.json({
@@ -628,6 +630,7 @@ app.get('/api/bootstrap', authMiddleware, async (_req, res) => {
       payments: payments.rows.map(mapPayment),
       expenses: expenses.rows.map((r) => ({ ...r, amount: Number(r.amount || 0) })),
       accountEntries: accounts.rows.map(mapAccountEntry),
+      dismissedAlerts: dismissed.rows.map((r) => r.alert_key),
       stockMovements: movements.rows.map((r) => ({
         id: r.id,
         itemId: r.item_id,
@@ -1701,6 +1704,55 @@ app.delete('/api/expenses/:id', authMiddleware, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Notifications (Persistent Clear / Delete) ---
+app.post('/api/alerts/dismiss', authMiddleware, async (req, res) => {
+  try {
+    const keys = Array.isArray(req.body?.keys)
+      ? req.body.keys.map((k) => String(k || '').trim()).filter(Boolean)
+      : [];
+    for (const key of keys) {
+      await pool.query(
+        `INSERT INTO dismissed_alerts (alert_key) VALUES ($1) ON CONFLICT (alert_key) DO NOTHING`,
+        [key]
+      );
+    }
+    const { rows } = await pool.query(
+      'SELECT alert_key FROM dismissed_alerts ORDER BY dismissed_at DESC'
+    );
+    res.json({ ok: true, dismissedAlerts: rows.map((r) => r.alert_key) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Server-side Invoice PDF Generation ---
+app.post('/api/export/invoice-pdf', authMiddleware, async (req, res) => {
+  try {
+    const { sale, customer = null } = req.body || {};
+    if (!sale || typeof sale !== 'object') {
+      return res.status(400).json({ error: 'Sale invoice data is required' });
+    }
+    const resolvedCustomer =
+      customer ||
+      (sale.customerId
+        ? await pool
+            .query('SELECT * FROM customers WHERE id = $1', [sale.customerId])
+            .then((r) => (r.rows[0] ? mapCustomer(r.rows[0]) : null))
+        : null);
+    const base64 = generateInvoicePdfBase64(sale, resolvedCustomer);
+    const safeNo = String(sale.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const filename = `Invoice_${safeNo}.pdf`;
+    if (req.query.raw === '1') {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(Buffer.from(base64, 'base64'));
+    }
+    res.json({ ok: true, filename, base64 });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to generate invoice PDF' });
   }
 });
 

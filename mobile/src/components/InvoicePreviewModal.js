@@ -15,7 +15,7 @@ import { X, ArrowLeft, Download, Share2, Edit3, Check } from 'lucide-react-nativ
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, formatItemsBreakdown } from '../utils/formatters';
-import { buildInvoiceHtml, exportHtmlToPdfAndShare } from '../utils/mobileExport';
+import { downloadInvoicePdfViaBackend } from '../utils/mobileExport';
 import { DateField } from './DateField';
 
 function InvoiceContent({ saleProp, onClose, isScreen = false }) {
@@ -96,8 +96,7 @@ function InvoiceContent({ saleProp, onClose, isScreen = false }) {
             gstPercent: Number(editGst) || 0,
           }
         : sale;
-      const html = buildInvoiceHtml(activeSale, customer);
-      await exportHtmlToPdfAndShare(html, `Invoice_${activeSale.invoiceNo}.pdf`);
+      await downloadInvoicePdfViaBackend(activeSale, customer);
     } catch (err) {
       Alert.alert('PDF Error', err?.message || 'PDF generation failed');
     } finally {

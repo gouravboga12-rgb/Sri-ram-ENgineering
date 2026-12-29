@@ -11,6 +11,7 @@ import {
   KeyRound,
   RotateCcw,
   LogOut,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BrandLogo } from '../common/BrandLogo';
@@ -30,13 +31,18 @@ export const AppShell = ({
   onOpenChangePassword,
   children,
 }) => {
-  const { businessProfile, sales, purchases, logout, resetDemoData } = useApp();
+  const { businessProfile, sales, purchases, dismissedAlerts = [], dismissAlerts, logout, resetDemoData } = useApp();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
-  const pendingSales = sales.filter((s) => s.status !== 'Paid');
-  const pendingPurchases = purchases.filter((p) => p.status !== 'Paid');
+  const dismissedSet = new Set(dismissedAlerts);
+  const pendingSales = sales.filter((s) => s.status !== 'Paid' && !dismissedSet.has(`sale:${s.id}`));
+  const pendingPurchases = purchases.filter((p) => p.status !== 'Paid' && !dismissedSet.has(`purchase:${p.id}`));
   const alertCount = pendingSales.length + pendingPurchases.length;
+  const allAlertKeys = [
+    ...pendingSales.map((s) => `sale:${s.id}`),
+    ...pendingPurchases.map((p) => `purchase:${p.id}`),
+  ];
 
   const isPrimaryTab = PRIMARY_TABS.some((t) => t.id === activeRoute);
 
@@ -117,50 +123,82 @@ export const AppShell = ({
                     <span className="text-xs font-bold text-slate-800">
                       Pending Alerts ({alertCount})
                     </span>
-                    <button
-                      onClick={() => setShowNotifications(false)}
-                      className="text-[11px] text-slate-400 hover:text-slate-600"
-                    >
-                      Close
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {alertCount > 0 && (
+                        <button
+                          onClick={() => dismissAlerts(allAlertKeys)}
+                          className="text-[11px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        >
+                          Clear All
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setShowNotifications(false)}
+                        className="text-[11px] text-slate-400 hover:text-slate-600"
+                      >
+                        Close
+                      </button>
+                    </div>
                   </div>
-                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 mt-1">
-                    {pendingSales.slice(0, 3).map((s) => (
-                      <button
+                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 mt-1">
+                    {pendingSales.map((s) => (
+                      <div
                         key={s.id}
-                        onClick={() => {
-                          setShowNotifications(false);
-                          onNavigate('sales');
-                        }}
-                        className="w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1.5"
+                        className="flex items-center justify-between gap-2 py-2 hover:bg-slate-50 rounded-lg px-1.5"
                       >
-                        <div className="text-xs font-semibold text-slate-800">
-                          {s.invoiceNo} • {s.customerName}
-                        </div>
-                        <div className="text-[11px] text-rose-600 tabular-nums">
-                          Due: {formatCurrency(s.balance)}
-                        </div>
-                      </button>
+                        <button
+                          onClick={() => {
+                            setShowNotifications(false);
+                            onNavigate('sales');
+                          }}
+                          className="flex-1 min-w-0 text-left"
+                        >
+                          <div className="text-xs font-semibold text-slate-800 truncate">
+                            {s.invoiceNo} • {s.customerName}
+                          </div>
+                          <div className="text-[11px] text-rose-600 tabular-nums">
+                            Due: {formatCurrency(s.balance)}
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => dismissAlerts([`sale:${s.id}`])}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 shrink-0"
+                          title="Delete Alert"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     ))}
-                    {pendingPurchases.slice(0, 2).map((p) => (
-                      <button
+                    {pendingPurchases.map((p) => (
+                      <div
                         key={p.id}
-                        onClick={() => {
-                          setShowNotifications(false);
-                          onNavigate('purchases');
-                        }}
-                        className="w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1.5"
+                        className="flex items-center justify-between gap-2 py-2 hover:bg-slate-50 rounded-lg px-1.5"
                       >
-                        <div className="text-xs font-semibold text-slate-800">
-                          {p.billNo} • {p.supplierName}
-                        </div>
-                        <div className="text-[11px] text-amber-600 tabular-nums">
-                          Payable: {formatCurrency(p.balance)}
-                        </div>
-                      </button>
+                        <button
+                          onClick={() => {
+                            setShowNotifications(false);
+                            onNavigate('purchases');
+                          }}
+                          className="flex-1 min-w-0 text-left"
+                        >
+                          <div className="text-xs font-semibold text-slate-800 truncate">
+                            {p.billNo} • {p.supplierName}
+                          </div>
+                          <div className="text-[11px] text-amber-600 tabular-nums">
+                            Payable: {formatCurrency(p.balance)}
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => dismissAlerts([`purchase:${p.id}`])}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 shrink-0"
+                          title="Delete Alert"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     ))}
                     {alertCount === 0 && (
-                      <p className="text-xs text-slate-500 py-4 text-center">All bills settled!</p>
+                      <p className="text-xs text-slate-500 py-4 text-center">All caught up! No pending alerts.</p>
                     )}
                   </div>
                 </div>

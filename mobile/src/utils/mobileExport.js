@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, Paths } from 'expo-file-system';
+import { apiRequest } from '../api/client';
 import {
   escapeHtmlText,
   formatCurrency,
@@ -77,22 +78,7 @@ async function saveFileToPhoneFolder(localFile, cleanName, mimeType) {
   }
 }
 
-/**
- * Generates an A4 PDF from an HTML string and presents Save to Phone / Open PDF / Share options.
- */
-export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
-  const { uri } = await Print.printToFileAsync({ html });
-  const cleanName = sanitizeFilename(filename, '.pdf');
-
-  let pdfFile = new File(uri);
-  try {
-    const destFile = new File(Paths.cache, cleanName);
-    await pdfFile.copy(destFile, { overwrite: true });
-    pdfFile = destFile;
-  } catch {
-    // If copy to named cache fails, continue using the Print-generated File directly
-  }
-
+function presentPdfActions(pdfFile, cleanName, htmlForPrintFallback = null) {
   Alert.alert(
     'PDF Ready',
     `${cleanName} has been generated.\n\nTap "Save to Phone" to save it in your Downloads/Documents folder so your device can view it anytime.`,
@@ -109,7 +95,6 @@ export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
               );
             }
           } catch (err) {
-            // Clear cached folder URI in case permission expired and prompt user cleanly
             await AsyncStorage.removeItem(SAVED_DIR_KEY);
             Alert.alert('Save Failed', err?.message || 'Could not save PDF to folder.');
           }
@@ -122,12 +107,26 @@ export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
             const canPrev = await pdfFile.canPreview({ mimeType: 'application/pdf' });
             if (canPrev) {
               await pdfFile.preview({ mimeType: 'application/pdf', title: cleanName });
-            } else {
-              await Print.printAsync({ html });
+            } else if (htmlForPrintFallback) {
+              await Print.printAsync({ html: htmlForPrintFallback });
+            } else if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(pdfFile.uri, {
+                mimeType: 'application/pdf',
+                dialogTitle: cleanName,
+                UTI: 'com.adobe.pdf',
+              });
             }
           } catch {
             try {
-              await Print.printAsync({ html });
+              if (htmlForPrintFallback) {
+                await Print.printAsync({ html: htmlForPrintFallback });
+              } else if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(pdfFile.uri, {
+                  mimeType: 'application/pdf',
+                  dialogTitle: cleanName,
+                  UTI: 'com.adobe.pdf',
+                });
+              }
             } catch (e) {
               Alert.alert('Preview Error', e?.message || 'No PDF viewer found on device.');
             }
@@ -155,7 +154,54 @@ export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
       { text: 'Close', style: 'cancel' },
     ]
   );
+}
 
+/**
+ * Generates Invoice PDF on Vercel backend (jsPDF) for instant, hang-free download on Android,
+ * falling back to local expo-print only if offline.
+ */
+export async function downloadInvoicePdfViaBackend(sale, customer = null) {
+  const cleanName = sanitizeFilename(`Invoice_${sale?.invoiceNo || 'bill'}`, '.pdf');
+  try {
+    const res = await apiRequest('/export/invoice-pdf', {
+      method: 'POST',
+      body: JSON.stringify({ sale, customer }),
+    });
+    if (!res?.base64) {
+      throw new Error('Empty PDF returned from server');
+    }
+    const pdfFile = new File(Paths.cache, cleanName);
+    pdfFile.create({ overwrite: true });
+    await pdfFile.write(res.base64, { encoding: 'base64' });
+    presentPdfActions(pdfFile, cleanName, null);
+    return pdfFile.uri;
+  } catch {
+    const html = buildInvoiceHtml(sale, customer);
+    return exportHtmlToPdfAndShare(html, cleanName);
+  }
+}
+
+/**
+ * Generates an A4 PDF from an HTML string and presents Save to Phone / Open PDF / Share options.
+ */
+export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
+  const cleanName = sanitizeFilename(filename, '.pdf');
+  const printPromise = Print.printToFileAsync({ html });
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('PDF generator timed out. Please try again.')), 12000)
+  );
+  const { uri } = await Promise.race([printPromise, timeoutPromise]);
+
+  let pdfFile = new File(uri);
+  try {
+    const destFile = new File(Paths.cache, cleanName);
+    await pdfFile.copy(destFile, { overwrite: true });
+    pdfFile = destFile;
+  } catch {
+    // If copy to named cache fails, continue using the Print-generated File directly
+  }
+
+  presentPdfActions(pdfFile, cleanName, html);
   return pdfFile.uri;
 }
 

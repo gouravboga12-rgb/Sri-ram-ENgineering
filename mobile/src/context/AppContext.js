@@ -20,6 +20,7 @@ export const AppProvider = ({ children }) => {
     expenses: [],
     accountEntries: [],
     stockMovements: [],
+    dismissedAlerts: [],
   });
 
   const showToast = useCallback((message, type = 'success') => {
@@ -316,6 +317,23 @@ export const AppProvider = ({ children }) => {
     showToast('Expense deleted', 'info');
   };
 
+  const dismissAlerts = async (keys = []) => {
+    const cleanKeys = (Array.isArray(keys) ? keys : []).filter(Boolean);
+    if (cleanKeys.length === 0) return;
+    setData((d) => ({
+      ...d,
+      dismissedAlerts: Array.from(new Set([...(d.dismissedAlerts || []), ...cleanKeys])),
+    }));
+    const res = await apiRequest('/alerts/dismiss', {
+      method: 'POST',
+      body: JSON.stringify({ keys: cleanKeys }),
+    });
+    if (Array.isArray(res?.dismissedAlerts)) {
+      setData((d) => ({ ...d, dismissedAlerts: res.dismissedAlerts }));
+    }
+    showToast(cleanKeys.length > 1 ? 'All notifications cleared' : 'Notification deleted', 'info');
+  };
+
   const activeSales = data.sales.filter((s) => !s.isDeleted);
   const activePurchases = data.purchases.filter((p) => !p.isDeleted);
   const activePayments = data.payments.filter((p) => !p.isDeleted);
@@ -362,6 +380,7 @@ export const AppProvider = ({ children }) => {
         addExpense,
         updateExpense,
         deleteExpense,
+        dismissAlerts,
       }}
     >
       {children}
