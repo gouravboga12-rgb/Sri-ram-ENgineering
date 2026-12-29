@@ -11,6 +11,7 @@ import {
 import {
   Wallet,
   ArrowLeft,
+  Plus,
   Download,
   FileSpreadsheet,
   Search,
@@ -42,6 +43,7 @@ export const PettyCashScreen = ({ navigation }) => {
   const [fromDate, setFromDate] = useState(`${todayStr.slice(0, 7)}-01`);
   const [toDate, setToDate] = useState(todayStr);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState('list'); // 'list' | 'form'
 
   const [editingId, setEditingId] = useState(null);
   const [description, setDescription] = useState('');
@@ -104,6 +106,11 @@ export const PettyCashScreen = ({ navigation }) => {
     setCategory('Petty Cash');
   };
 
+  const openAddForm = () => {
+    resetForm();
+    setView('form');
+  };
+
   const handleSave = async () => {
     const numAmt = Number(amount) || 0;
     if (!description.trim() || numAmt <= 0) {
@@ -129,6 +136,7 @@ export const PettyCashScreen = ({ navigation }) => {
         await addExpense(payload);
       }
       resetForm();
+      setView('list');
     } catch (err) {
       showToast(err?.message || 'Failed to save petty cash expense', 'error');
     } finally {
@@ -142,6 +150,7 @@ export const PettyCashScreen = ({ navigation }) => {
     setAmount(String(item.amount || ''));
     setDate(item.date || todayStr);
     setCategory(item.category || 'Petty Cash');
+    setView('form');
   };
 
   const handleDownloadPdf = async () => {
@@ -189,6 +198,112 @@ export const PettyCashScreen = ({ navigation }) => {
     }
   };
 
+  // --- Sub-Page: Add / Edit Petty Cash Record ---
+  if (view === 'form') {
+    return (
+      <View style={styles.root}>
+        <View style={styles.banner}>
+          <View style={styles.bannerLeft}>
+            <TouchableOpacity
+              onPress={() => {
+                resetForm();
+                setView('list');
+              }}
+              style={styles.backBtn}
+            >
+              <ArrowLeft size={19} color="#FFFFFF" />
+            </TouchableOpacity>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.bannerTitle} numberOfLines={1}>
+                {editingId ? 'Edit Petty Cash Record' : 'Add Petty Cash Record'}
+              </Text>
+              <Text style={styles.bannerSub} numberOfLines={1}>
+                Record daily operating expense
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <View style={styles.formCard}>
+            <View>
+              <Text style={styles.label}>Particular Expense (Custom Description) *</Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                placeholder="e.g. Tea & snacks, auto fare, coolie, petrol, EB bill..."
+                placeholderTextColor={COLORS.textLight}
+                style={styles.input}
+              />
+            </View>
+
+            <View style={styles.tagWrap}>
+              {QUICK_TAGS.map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  onPress={() => {
+                    setCategory(tag);
+                    if (!description.trim()) setDescription(`${tag} - `);
+                  }}
+                  style={[styles.tagChip, category === tag && styles.tagChipActive]}
+                >
+                  <Text style={[styles.tagTxt, category === tag && styles.tagTxtActive]}>
+                    + {tag}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.row2}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Amount (₹) *</Text>
+                <TextInput
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="numeric"
+                  placeholder="e.g. 250"
+                  placeholderTextColor={COLORS.textLight}
+                  style={styles.input}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Expense Date *</Text>
+                <DateField value={date} onChange={setDate} />
+              </View>
+            </View>
+
+            <View style={styles.formActions}>
+              <TouchableOpacity
+                onPress={() => {
+                  resetForm();
+                  setView('list');
+                }}
+                style={styles.cancelBtn}
+              >
+                <Text style={styles.cancelBtnTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSave}
+                disabled={saving}
+                style={[styles.saveBtn, { flex: 1 }, saving && { opacity: 0.6 }]}
+              >
+                <Check size={15} color="#FFFFFF" />
+                <Text style={styles.saveBtnTxt}>
+                  {saving
+                    ? 'Saving...'
+                    : editingId
+                    ? 'Update Expense'
+                    : 'Save Petty Cash Expense'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // --- Main List View ---
   return (
     <View style={styles.root}>
       {/* Banner */}
@@ -203,20 +318,14 @@ export const PettyCashScreen = ({ navigation }) => {
               Petty Cash
             </Text>
             <Text style={styles.bannerSub} numberOfLines={1}>
-              Daily operating expenses & cost
+              Daily operating expenses
             </Text>
           </View>
         </View>
-        <View style={styles.actionBtns}>
-          <TouchableOpacity onPress={handleDownloadPdf} disabled={busyPdf} style={styles.pdfBtn}>
-            <Download size={13} color={COLORS.roseText} />
-            <Text style={styles.pdfBtnTxt}>{busyPdf ? '...' : 'PDF'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleExportCsv} style={styles.excelBtn}>
-            <FileSpreadsheet size={13} color="#FFFFFF" />
-            <Text style={styles.excelBtnTxt}>Excel</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity onPress={openAddForm} style={styles.addBtn}>
+          <Plus size={14} color="#FFFFFF" />
+          <Text style={styles.addBtnTxt}>Add Record</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -278,81 +387,6 @@ export const PettyCashScreen = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Add / Edit Petty Cash Form */}
-        <View style={styles.formCard}>
-          <View style={styles.formHead}>
-            <Text style={styles.formTitle}>
-              {editingId ? 'Edit Petty Cash Expense' : '+ Record Petty Cash Expense'}
-            </Text>
-            {editingId && (
-              <TouchableOpacity onPress={resetForm}>
-                <Text style={styles.cancelEditTxt}>Cancel</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View>
-            <Text style={styles.label}>Particular Expense (Custom Description) *</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder="e.g. Tea & snacks, auto fare, coolie, petrol, EB bill..."
-              placeholderTextColor={COLORS.textLight}
-              style={styles.input}
-            />
-          </View>
-
-          <View style={styles.tagWrap}>
-            {QUICK_TAGS.map((tag) => (
-              <TouchableOpacity
-                key={tag}
-                onPress={() => {
-                  setCategory(tag);
-                  if (!description.trim()) setDescription(`${tag} - `);
-                }}
-                style={[styles.tagChip, category === tag && styles.tagChipActive]}
-              >
-                <Text style={[styles.tagTxt, category === tag && styles.tagTxtActive]}>
-                  + {tag}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Amount (₹) *</Text>
-              <TextInput
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="numeric"
-                placeholder="e.g. 250"
-                placeholderTextColor={COLORS.textLight}
-                style={styles.input}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Expense Date *</Text>
-              <DateField value={date} onChange={setDate} />
-            </View>
-          </View>
-
-          <TouchableOpacity
-            onPress={handleSave}
-            disabled={saving}
-            style={[styles.saveBtn, saving && { opacity: 0.6 }]}
-          >
-            <Check size={15} color="#FFFFFF" />
-            <Text style={styles.saveBtnTxt}>
-              {saving
-                ? 'Saving...'
-                : editingId
-                ? 'Update Petty Cash Expense'
-                : 'Save Petty Cash Expense'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {/* Search */}
         <View style={styles.searchBox}>
           <Search size={15} color={COLORS.textLight} />
@@ -368,10 +402,22 @@ export const PettyCashScreen = ({ navigation }) => {
         {/* Ledger List */}
         <View style={styles.listCard}>
           <View style={styles.listHead}>
-            <Text style={styles.listHeadTxt}>
-              Petty Cash Entries ({filteredExpenses.length})
-            </Text>
-            <Text style={styles.listHeadSub}>Synced with P&L</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.listHeadTxt} numberOfLines={1}>
+                Petty Cash Entries ({filteredExpenses.length})
+              </Text>
+              <Text style={styles.listHeadSub}>Synced with P&L</Text>
+            </View>
+            <View style={styles.actionBtns}>
+              <TouchableOpacity onPress={handleDownloadPdf} disabled={busyPdf} style={styles.pdfBtn}>
+                <Download size={12} color={COLORS.roseText} />
+                <Text style={styles.pdfBtnTxt}>{busyPdf ? '...' : 'PDF'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleExportCsv} style={styles.excelBtn}>
+                <FileSpreadsheet size={12} color="#FFFFFF" />
+                <Text style={styles.excelBtnTxt}>Excel</Text>
+              </TouchableOpacity>
+            </View>
           </View>
           {filteredExpenses.map((exp, idx) => (
             <View key={exp.id} style={[styles.expRow, idx > 0 && styles.divider]}>
@@ -428,27 +474,42 @@ const styles = StyleSheet.create({
   backBtn: { padding: 7, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)' },
   bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
+  addBtn: {
+    flexShrink: 0,
+    backgroundColor: COLORS.greenActive,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  addBtnTxt: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   actionBtns: { flexDirection: 'row', gap: 6, flexShrink: 0 },
   pdfBtn: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 9,
+    backgroundColor: COLORS.roseSoftBg,
+    borderWidth: 1,
+    borderColor: COLORS.roseSoftBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
-  pdfBtnTxt: { color: COLORS.roseText, fontSize: 11.5, fontWeight: '800' },
+  pdfBtnTxt: { color: COLORS.roseText, fontSize: 11, fontWeight: '800' },
   excelBtn: {
     backgroundColor: COLORS.greenActive,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 9,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
-  excelBtnTxt: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  excelBtnTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   body: { padding: 12, gap: 10, paddingBottom: 28 },
   filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   filterPill: {
@@ -517,6 +578,16 @@ const styles = StyleSheet.create({
   tagTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
   tagTxtActive: { color: COLORS.navy },
   row2: { flexDirection: 'row', gap: 8 },
+  formActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  cancelBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 11,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    backgroundColor: '#FFFFFF',
+  },
+  cancelBtnTxt: { fontSize: 12.5, fontWeight: '700', color: COLORS.textMuted },
   saveBtn: {
     backgroundColor: COLORS.greenActive,
     borderRadius: 11,
@@ -550,6 +621,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 13,
     paddingVertical: 10,
     backgroundColor: '#F8FAFC',
@@ -557,7 +629,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
   },
   listHeadTxt: { fontSize: 12.5, fontWeight: '800', color: COLORS.navy },
-  listHeadSub: { fontSize: 11, color: COLORS.textMuted },
+  listHeadSub: { fontSize: 10.5, color: COLORS.textMuted, marginTop: 1 },
   expRow: { flexDirection: 'row', alignItems: 'center', padding: 12 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   expDesc: { fontSize: 13, fontWeight: '700', color: COLORS.text },

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Wallet, Download, FileSpreadsheet, Search, Edit3, Trash2, Check, Calendar } from 'lucide-react';
+import { Wallet, ArrowLeft, Plus, Download, FileSpreadsheet, Search, Edit3, Trash2, Check, Calendar } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
 import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
@@ -18,6 +18,7 @@ export const PettyCashPage = () => {
   const [fromDate, setFromDate] = useState(`${todayStr.slice(0, 7)}-01`);
   const [toDate, setToDate] = useState(todayStr);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState('list'); // 'list' | 'form'
 
   const [editingId, setEditingId] = useState(null);
   const [description, setDescription] = useState('');
@@ -80,6 +81,11 @@ export const PettyCashPage = () => {
     setCategory('Petty Cash');
   };
 
+  const openAddForm = () => {
+    resetForm();
+    setView('form');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const numAmt = Number(amount) || 0;
@@ -108,6 +114,7 @@ export const PettyCashPage = () => {
         await addExpense(payload);
       }
       resetForm();
+      setView('list');
     } catch (err) {
       showToast(err?.message || 'Could not save expense', 'error');
     } finally {
@@ -121,6 +128,7 @@ export const PettyCashPage = () => {
     setAmount(String(item.amount || ''));
     setDate(item.date || todayStr);
     setCategory(item.category || 'Petty Cash');
+    setView('form');
   };
 
   const handleDownloadPdf = async () => {
@@ -153,6 +161,124 @@ export const PettyCashPage = () => {
     showToast('Petty Cash exported as Excel/CSV');
   };
 
+  // --- Sub-Page: Add / Edit Petty Cash Record ---
+  if (view === 'form') {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-gradient-to-r from-[#072B5A] via-[#0B4A7D] to-[#1C6B43] p-4 text-white flex items-center gap-3 shadow no-print">
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setView('list');
+            }}
+            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 transition shrink-0"
+            aria-label="Back to Petty Cash"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold leading-tight truncate">
+              {editingId ? 'Edit Petty Cash Record' : 'Add Petty Cash Record'}
+            </h1>
+            <p className="text-xs text-blue-100 truncate">Record daily operating expense</p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm"
+        >
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Particular Expense (Custom Description) *
+            </label>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="e.g. Tea & snacks, auto fare, loading coolie, petrol, EB bill..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+              required
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_TAGS.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => {
+                  setCategory(tag);
+                  if (!description.trim()) setDescription(`${tag} - `);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                  category === tag
+                    ? 'bg-[#E8F2FC] text-brand-navy border-brand-navy'
+                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                }`}
+              >
+                + {tag}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Amount (₹) *</label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="e.g. 250"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Expense Date *</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setView('list');
+              }}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 bg-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-xl bg-[#3B871A] hover:bg-[#2E7D32] text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Check className="w-4 h-4" />
+              {saving
+                ? 'Saving...'
+                : editingId
+                ? 'Update Expense'
+                : 'Save Petty Cash Expense'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // --- Main List View ---
   return (
     <div className="space-y-4">
       {/* Banner */}
@@ -163,26 +289,17 @@ export const PettyCashPage = () => {
           </div>
           <div className="min-w-0">
             <h1 className="text-lg font-extrabold leading-tight truncate">Petty Cash</h1>
-            <p className="text-xs text-blue-100 truncate">Daily operating expenses & cost</p>
+            <p className="text-xs text-blue-100 truncate">Daily operating expenses</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={handleDownloadPdf}
-            disabled={downloadingPdf}
-            className="px-3 py-1.5 rounded-xl bg-white text-rose-700 text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {downloadingPdf ? '...' : 'PDF'}
-          </button>
-          <button
-            onClick={handleExportCsv}
-            className="px-3 py-1.5 rounded-xl bg-[#4C9A2A] text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Excel
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={openAddForm}
+          className="px-3.5 py-2 rounded-xl bg-[#4C9A2A] hover:bg-[#3B871A] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 border border-white/25"
+        >
+          <Plus className="w-4 h-4" />
+          Add Record
+        </button>
       </div>
 
       {/* Date Filter Bar */}
@@ -238,100 +355,6 @@ export const PettyCashPage = () => {
         </div>
       )}
 
-      {/* Record Petty Cash Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm no-print"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-extrabold text-brand-navy">
-            {editingId ? 'Edit Petty Cash Expense' : '+ Record Petty Cash Expense'}
-          </h2>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs font-bold text-rose-600 hover:underline"
-            >
-              Cancel Edit
-            </button>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Particular Expense (Custom Description) *
-          </label>
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Tea & snacks, auto fare, loading coolie, petrol, EB bill..."
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-            required
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_TAGS.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => {
-                setCategory(tag);
-                if (!description.trim()) setDescription(`${tag} - `);
-              }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                category === tag
-                  ? 'bg-[#E8F2FC] text-brand-navy border-brand-navy'
-                  : 'bg-slate-50 text-slate-600 border-slate-200'
-              }`}
-            >
-              + {tag}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Amount (₹) *</label>
-            <input
-              type="number"
-              min="1"
-              step="any"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="e.g. 250"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-              required
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Expense Date *</label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
-              required
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-5 py-2.5 rounded-xl bg-[#3B871A] hover:bg-[#2E7D32] text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
-        >
-          <Check className="w-4 h-4" />
-          {saving
-            ? 'Saving...'
-            : editingId
-            ? 'Update Petty Cash Expense'
-            : 'Save Petty Cash Expense'}
-        </button>
-      </form>
-
       {/* Search */}
       <div className="relative no-print">
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -346,17 +369,36 @@ export const PettyCashPage = () => {
 
       {/* Printable Ledger & Summary */}
       <div ref={printRef} className="space-y-3 bg-white rounded-2xl border border-slate-200 p-4 print-area">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo className="h-9 w-auto" />
-            <div>
-              <p className="text-sm font-extrabold text-brand-navy">
-                {businessProfile.storeName} — Petty Cash
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandLogo className="h-9 w-auto shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-brand-navy truncate">
+                {businessProfile.storeName} — Petty Cash ({filteredExpenses.length})
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 truncate">
                 Filter: {dateMode} • Synced with Profit &amp; Loss
               </p>
             </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0 no-print">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf}
+              className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1 disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloadingPdf ? '...' : 'PDF'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-2.5 py-1.5 rounded-lg bg-[#3B871A] text-white text-xs font-bold flex items-center gap-1"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Excel
+            </button>
           </div>
         </div>
 
