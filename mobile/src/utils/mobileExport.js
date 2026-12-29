@@ -3,8 +3,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, Paths } from 'expo-file-system';
-import { formatCurrency, formatDate } from './formatters';
+import {
+  escapeHtmlText,
+  formatCurrency,
+  formatDate,
+  formatItemsBreakdown,
+} from './formatters';
 import { BUSINESS_PROFILE } from '../theme/colors';
+import { LOGO_DATA_URI } from '../theme/logoBase64';
 
 const SAVED_DIR_KEY = 'srirama_export_dir_uri';
 
@@ -194,7 +200,9 @@ export async function exportCsvAndShare(filename, headers, rows) {
  * Builds crisp A4 HTML for Sri Rama Engineering Stores Customer Invoice (supports optional GST).
  */
 export function buildInvoiceHtml(sale, customer) {
-  const subtotal = (sale.items || []).reduce((s, i) => s + Number(i.total || 0), 0);
+  const items = sale.items || [];
+  const breakdown = formatItemsBreakdown(items);
+  const subtotal = items.reduce((s, i) => s + Number(i.total || 0), 0);
   const gstPct = Number(sale.gstPercent) || 0;
   const gstAmt = Math.round(subtotal * (gstPct / 100) * 100) / 100;
   const grandTotal = Math.round((subtotal + gstAmt) * 100) / 100;
@@ -203,25 +211,31 @@ export function buildInvoiceHtml(sale, customer) {
     grandTotal - Number(sale.advanceAdjusted || 0) - Number(sale.paidAmount || 0)
   );
 
-  const itemRows = (sale.items || [])
-    .map(
-      (item, idx) => `
+  const itemRows = items
+    .map((item, idx) => {
+      const qty = Number(item.qty) || 0;
+      const rate = Number(item.rate) || 0;
+      const lineTotal = Number(item.total) || qty * rate;
+      return `
       <tr>
         <td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">${idx + 1}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:600;">${item.name}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${item.qty}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${formatCurrency(item.rate)}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${formatCurrency(item.total)}</td>
-      </tr>`
-    )
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
+          <div style="font-weight:700;color:#0f172a;">${escapeHtmlText(item.name)}</div>
+          <div style="font-size:11px;color:#64748b;margin-top:2px;">${qty} × ${escapeHtmlText(formatCurrency(rate))} = ${escapeHtmlText(formatCurrency(lineTotal))}</div>
+        </td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${qty}</td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${escapeHtmlText(formatCurrency(rate))}</td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${escapeHtmlText(formatCurrency(lineTotal))}</td>
+      </tr>`;
+    })
     .join('');
 
   const gstRows =
     gstPct > 0
       ? `
-      <div class="row"><span>Subtotal</span><span>${formatCurrency(subtotal)}</span></div>
-      <div class="row"><span>CGST (${gstPct / 2}%)</span><span>${formatCurrency(gstAmt / 2)}</span></div>
-      <div class="row"><span>SGST (${gstPct / 2}%)</span><span>${formatCurrency(gstAmt / 2)}</span></div>`
+      <div class="row"><span>Subtotal</span><span>${escapeHtmlText(formatCurrency(subtotal))}</span></div>
+      <div class="row"><span>CGST (${gstPct / 2}%)</span><span>${escapeHtmlText(formatCurrency(gstAmt / 2))}</span></div>
+      <div class="row"><span>SGST (${gstPct / 2}%)</span><span>${escapeHtmlText(formatCurrency(gstAmt / 2))}</span></div>`
       : '';
 
   return `
@@ -231,14 +245,20 @@ export function buildInvoiceHtml(sale, customer) {
     <meta charset="utf-8" />
     <style>
       body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; font-size: 13px; }
-      .header { display: flex; justify-content: space-between; border-bottom: 2px solid #0B3C78; padding-bottom: 14px; margin-bottom: 16px; }
-      .store { font-size: 20px; font-weight: 800; color: #0B3C78; margin: 0; }
-      .prop { color: #2E7D32; font-weight: 700; margin: 3px 0; }
+      .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0B3C78; padding-bottom: 14px; margin-bottom: 16px; gap: 16px; }
+      .brand { display: flex; align-items: flex-start; gap: 12px; }
+      .logo { height: 52px; width: auto; object-fit: contain; }
+      .store { font-size: 19px; font-weight: 800; color: #0B3C78; margin: 0; }
+      .prop { color: #2E7D32; font-weight: 700; margin: 3px 0; font-size: 12px; }
+      .meta { font-size: 11px; color: #475569; line-height: 1.4; }
       .badge { display: inline-block; background: #0B3C78; color: #fff; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 11px; }
       .billto { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+      .items-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+      .pill { font-size: 11px; font-weight: 700; color: #266A15; background: #EAF6E6; border: 1px solid #CBE7C3; padding: 3px 10px; border-radius: 999px; }
       table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-      th { background: #f1f5f9; text-align: left; padding: 8px; font-size: 12px; }
-      .totals { width: 260px; margin-left: auto; border-top: 1px solid #cbd5e1; padding-top: 10px; }
+      th { background: #f1f5f9; text-align: left; padding: 8px; font-size: 12px; color: #334155; }
+      .tfoot td { padding: 8px; background: #f8fafc; border-top: 2px solid #cbd5e1; font-weight: 800; color: #0B3C78; }
+      .totals { width: 270px; margin-left: auto; border-top: 1px solid #cbd5e1; padding-top: 10px; }
       .row { display: flex; justify-content: space-between; margin-bottom: 6px; }
       .grand { font-size: 15px; font-weight: 800; border-top: 1px solid #cbd5e1; padding-top: 8px; margin-top: 6px; }
       .footer { margin-top: 28px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 10px; }
@@ -246,43 +266,58 @@ export function buildInvoiceHtml(sale, customer) {
   </head>
   <body>
     <div class="header">
-      <div>
-        <h1 class="store">${BUSINESS_PROFILE.storeName}</h1>
-        <p class="prop">Prop: ${BUSINESS_PROFILE.proprietor}</p>
-        <div>${BUSINESS_PROFILE.address}</div>
-        <div>${BUSINESS_PROFILE.phone} • ${BUSINESS_PROFILE.email}</div>
+      <div class="brand">
+        <img src="${LOGO_DATA_URI}" class="logo" alt="Logo" />
+        <div>
+          <h1 class="store">${escapeHtmlText(BUSINESS_PROFILE.storeName)}</h1>
+          <p class="prop">Prop: ${escapeHtmlText(BUSINESS_PROFILE.proprietor)}</p>
+          <div class="meta">${escapeHtmlText(BUSINESS_PROFILE.address)}</div>
+          <div class="meta">${escapeHtmlText(BUSINESS_PROFILE.phone)} • ${escapeHtmlText(BUSINESS_PROFILE.email)}</div>
+        </div>
       </div>
-      <div style="text-align:right;">
+      <div style="text-align:right;flex-shrink:0;">
         <span class="badge">${gstPct > 0 ? 'TAX INVOICE' : 'INVOICE'}</span>
-        <div style="font-size:15px;font-weight:800;margin-top:6px;">${sale.invoiceNo}</div>
-        <div style="color:#64748b;font-size:12px;">Date: ${formatDate(sale.date)} (${sale.time || ''})</div>
+        <div style="font-size:15px;font-weight:800;margin-top:6px;">${escapeHtmlText(sale.invoiceNo)}</div>
+        <div style="color:#64748b;font-size:11px;margin-top:2px;">Date: ${escapeHtmlText(formatDate(sale.date))}${sale.time ? ` (${escapeHtmlText(sale.time)})` : ''}</div>
       </div>
     </div>
     <div class="billto">
       <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;">Bill To</div>
-      <div style="font-size:14px;font-weight:700;margin-top:3px;">${sale.customerName}</div>
-      ${customer ? `<div style="color:#475569;">${customer.phone} • ${customer.address || ''}</div>` : ''}
+      <div style="font-size:14px;font-weight:700;margin-top:3px;">${escapeHtmlText(sale.customerName)}</div>
+      ${customer ? `<div style="color:#475569;margin-top:2px;">${escapeHtmlText(customer.phone)}${customer.address ? ` • ${escapeHtmlText(customer.address)}` : ''}</div>` : ''}
+    </div>
+    <div class="items-head">
+      <strong style="font-size:12px;color:#0B3C78;">Particulars / Items Breakdown</strong>
+      <span class="pill">${escapeHtmlText(breakdown.summaryLabel)}</span>
     </div>
     <table>
       <thead>
         <tr>
-          <th>#</th>
+          <th style="width:28px;">#</th>
           <th>Item Description</th>
-          <th style="text-align:right;">Qty</th>
-          <th style="text-align:right;">Rate</th>
-          <th style="text-align:right;">Total</th>
+          <th style="text-align:right;width:54px;">Qty</th>
+          <th style="text-align:right;width:84px;">Rate</th>
+          <th style="text-align:right;width:94px;">Total</th>
         </tr>
       </thead>
       <tbody>${itemRows}</tbody>
+      <tfoot>
+        <tr class="tfoot">
+          <td colspan="2">Total (${breakdown.count} ${breakdown.count === 1 ? 'item' : 'items'})</td>
+          <td style="text-align:right;">${breakdown.totalQty}</td>
+          <td></td>
+          <td style="text-align:right;">${escapeHtmlText(formatCurrency(subtotal))}</td>
+        </tr>
+      </tfoot>
     </table>
     <div class="totals">
       ${gstRows}
-      <div class="row"><span>Bill Total</span><strong>${formatCurrency(grandTotal)}</strong></div>
-      <div class="row"><span>Advance Adjusted</span><span>${formatCurrency(sale.advanceAdjusted)}</span></div>
-      <div class="row"><span>Amount Paid</span><span style="color:#2E7D32;font-weight:700;">${formatCurrency(sale.paidAmount)}</span></div>
-      <div class="row grand"><span>Balance Due</span><span style="color:${balanceDue > 0 ? '#be123c' : '#2E7D32'};">${formatCurrency(balanceDue)}</span></div>
+      <div class="row"><span>Bill Total</span><strong>${escapeHtmlText(formatCurrency(grandTotal))}</strong></div>
+      <div class="row"><span>Advance Adjusted</span><span>${escapeHtmlText(formatCurrency(sale.advanceAdjusted))}</span></div>
+      <div class="row"><span>Amount Paid</span><span style="color:#2E7D32;font-weight:700;">${escapeHtmlText(formatCurrency(sale.paidAmount))}</span></div>
+      <div class="row grand"><span>Balance Due</span><span style="color:${balanceDue > 0 ? '#be123c' : '#2E7D32'};">${escapeHtmlText(formatCurrency(balanceDue))}</span></div>
     </div>
-    <div class="footer">Authorized Dealers: ${BUSINESS_PROFILE.brands.join(' • ')}</div>
+    <div class="footer">Authorized Dealers: ${escapeHtmlText(BUSINESS_PROFILE.brands.join(' • '))}</div>
   </body>
   </html>`;
 }
@@ -297,13 +332,20 @@ export function buildTableReportHtml({ title, subtitle, summaryCards = [], heade
           .map(
             (c) => `
           <div style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
-            <div style="font-size:10px;color:#64748b;font-weight:700;">${c.label}</div>
-            <div style="font-size:14px;font-weight:800;color:#0B3C78;margin-top:3px;">${c.value}</div>
+            <div style="font-size:10px;color:#64748b;font-weight:700;">${escapeHtmlText(c.label)}</div>
+            <div style="font-size:14px;font-weight:800;color:#0B3C78;margin-top:3px;">${escapeHtmlText(c.value)}</div>
           </div>`
           )
           .join('')}
       </div>`
     : '';
+
+  const renderCell = (cell) => {
+    if (cell && typeof cell === 'object' && '__html' in cell) {
+      return cell.__html || '';
+    }
+    return escapeHtmlText(cell ?? '');
+  };
 
   return `
   <!DOCTYPE html>
@@ -312,9 +354,12 @@ export function buildTableReportHtml({ title, subtitle, summaryCards = [], heade
     <meta charset="utf-8" />
     <style>
       body { font-family: Arial, sans-serif; padding: 22px; color: #0f172a; font-size: 12px; }
-      .top { border-bottom: 2px solid #0B3C78; padding-bottom: 10px; margin-bottom: 14px; }
-      h1 { margin: 0; font-size: 18px; color: #0B3C78; }
-      .sub { color: #475569; margin-top: 3px; font-size: 11px; }
+      .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0B3C78; padding-bottom: 12px; margin-bottom: 14px; gap: 12px; }
+      .brand { display: flex; align-items: center; gap: 12px; }
+      .logo { height: 44px; width: auto; object-fit: contain; }
+      h1 { margin: 0; font-size: 17px; color: #0B3C78; }
+      .meta { font-size: 10.5px; color: #475569; margin-top: 2px; }
+      .sub { color: #0B3C78; font-weight: 700; font-size: 11px; text-align: right; }
       table { width: 100%; border-collapse: collapse; margin-top: 6px; }
       th { background: #0B3C78; color: #fff; padding: 7px 8px; text-align: left; font-size: 11px; }
       td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; vertical-align: top; }
@@ -322,14 +367,20 @@ export function buildTableReportHtml({ title, subtitle, summaryCards = [], heade
   </head>
   <body>
     <div class="top">
-      <h1>${BUSINESS_PROFILE.storeName} — ${title}</h1>
-      <div class="sub">${subtitle || ''}</div>
+      <div class="brand">
+        <img src="${LOGO_DATA_URI}" class="logo" alt="Logo" />
+        <div>
+          <h1>${escapeHtmlText(BUSINESS_PROFILE.storeName)} — ${escapeHtmlText(title)}</h1>
+          <div class="meta">Prop: ${escapeHtmlText(BUSINESS_PROFILE.proprietor)} • ${escapeHtmlText(BUSINESS_PROFILE.phone)}</div>
+        </div>
+      </div>
+      <div class="sub">${escapeHtmlText(subtitle || '')}</div>
     </div>
     ${cardsHtml}
     <table>
-      <thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+      <thead><tr>${headers.map((h) => `<th>${escapeHtmlText(h)}</th>`).join('')}</tr></thead>
       <tbody>
-        ${rows.map((r) => `<tr>${r.map((cell) => `<td>${cell ?? ''}</td>`).join('')}</tr>`).join('')}
+        ${rows.map((r) => `<tr>${r.map((cell) => `<td>${renderCell(cell)}</td>`).join('')}</tr>`).join('')}
       </tbody>
     </table>
   </body>

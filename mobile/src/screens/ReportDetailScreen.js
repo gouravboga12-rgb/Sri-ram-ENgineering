@@ -10,7 +10,12 @@ import {
 import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatItemsBreakdown,
+  getTodayISO,
+} from '../utils/formatters';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
 import {
@@ -168,23 +173,23 @@ export const ReportDetailScreen = ({ route, navigation }) => {
         : [];
 
       if (isSales) {
-        headers = ['Invoice', 'Date', 'Customer', 'Items', 'Paid', 'Balance', 'Total'];
+        headers = ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Balance', 'Total'];
         rows = filteredSales.map((s) => [
           s.invoiceNo,
           formatDate(s.date),
           s.customerName,
-          (s.items || []).map((i) => `${i.name} (${i.qty})`).join(', '),
+          { __html: formatItemsBreakdown(s.items).html },
           formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0)),
           formatCurrency(s.balance),
           formatCurrency(s.total),
         ]);
       } else if (isPurchase) {
-        headers = ['Bill No', 'Date', 'Supplier', 'Items', 'Paid', 'Balance', 'Total'];
+        headers = ['Bill No', 'Date', 'Supplier', 'Items & Breakdown', 'Paid', 'Balance', 'Total'];
         rows = filteredPurchases.map((p) => [
           p.billNo,
           formatDate(p.date),
           p.supplierName,
-          (p.items || []).map((i) => `${i.name} (${i.qty})`).join(', '),
+          { __html: formatItemsBreakdown(p.items).html },
           formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0)),
           formatCurrency(p.balance),
           formatCurrency(p.total),
@@ -214,12 +219,12 @@ export const ReportDetailScreen = ({ route, navigation }) => {
       if (isSales) {
         await exportCsvAndShare(
           `Sales_Report_${dateMode}`,
-          ['Invoice No', 'Date', 'Customer', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+          ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
           filteredSales.map((s) => [
             s.invoiceNo,
             s.date,
             s.customerName,
-            (s.items || []).map((i) => `${i.name} (${i.qty})`).join('; '),
+            formatItemsBreakdown(s.items).text,
             s.total,
             Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
             s.balance,
@@ -229,12 +234,12 @@ export const ReportDetailScreen = ({ route, navigation }) => {
       } else if (isPurchase) {
         await exportCsvAndShare(
           `Purchase_Report_${dateMode}`,
-          ['Bill No', 'Date', 'Supplier', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+          ['Bill No', 'Date', 'Supplier', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
           filteredPurchases.map((p) => [
             p.billNo,
             p.date,
             p.supplierName,
-            (p.items || []).map((i) => `${i.name} (${i.qty})`).join('; '),
+            formatItemsBreakdown(p.items).text,
             p.total,
             Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
             p.balance,
@@ -356,7 +361,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   <StatusBadge status={s.status} />
                 </View>
                 <Text style={styles.rowSub}>
-                  {formatDate(s.date)} • {(s.items || []).map((i) => `${i.name} (${i.qty})`).join(', ')}
+                  {formatDate(s.date)} • {formatItemsBreakdown(s.items).text}
                 </Text>
                 <View style={styles.rowBottom}>
                   <Text style={styles.rowMeta}>
@@ -393,7 +398,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   <StatusBadge status={p.status} />
                 </View>
                 <Text style={styles.rowSub}>
-                  {formatDate(p.date)} • {(p.items || []).map((i) => `${i.name} (${i.qty})`).join(', ')}
+                  {formatDate(p.date)} • {formatItemsBreakdown(p.items).text}
                 </Text>
                 <View style={styles.rowBottom}>
                   <Text style={styles.rowMeta}>

@@ -82,3 +82,25 @@ export const isWithinDatePreset = (dateStr, preset, customRange) => {
   }
   return true;
 };
+
+export const formatItemsBreakdown = (items = []) => {
+  const list = Array.isArray(items) ? items : [];
+  const count = list.length;
+  const totalQty = list.reduce((sum, i) => sum + (Number(i?.qty) || 0), 0);
+  if (count === 0) {
+    return { count: 0, totalQty: 0, summaryLabel: '0 items', text: '0 items' };
+  }
+  const summaryLabel = `${count} ${count === 1 ? 'item' : 'items'} (Qty: ${totalQty})`;
+  const lineTexts = list.map((i) => {
+    const qty = Number(i?.qty) || 0;
+    const rate = Number(i?.rate) || 0;
+    const lineTotal = Number(i?.total) || qty * rate;
+    return `${i?.name || 'Item'}: ${qty} × ${formatCurrency(rate)} = ${formatCurrency(lineTotal)}`;
+  });
+  return {
+    count,
+    totalQty,
+    summaryLabel,
+    text: `${summaryLabel} — ${lineTexts.join('; ')}`,
+  };
+};

@@ -6,6 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a07b0115-fa3e-44f0-afb4-e35dba645e93"
+    },
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",

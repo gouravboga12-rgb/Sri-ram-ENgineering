@@ -1,6 +1,11 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatItemsBreakdown,
+  getTodayISO,
+} from '../../utils/formatters';
 import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
 import { StatusBadge } from '../common/StatusBadge';
 
@@ -88,12 +93,12 @@ export const ReportDetailPage = ({
     if (reportType === 'Sales Report') {
       downloadCSV(
         `Sales_Report_${dateMode}`,
-        ['Invoice No', 'Date', 'Customer', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
         filteredSales.map((s) => [
           s.invoiceNo,
           s.date,
           s.customerName,
-          s.items.map((i) => `${i.name} (${i.qty})`).join('; '),
+          formatItemsBreakdown(s.items).text,
           s.total,
           Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
           s.balance,
@@ -103,12 +108,12 @@ export const ReportDetailPage = ({
     } else if (reportType === 'Purchase Report') {
       downloadCSV(
         `Purchase_Report_${dateMode}`,
-        ['Bill No', 'Date', 'Supplier', 'Items', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Bill No', 'Date', 'Supplier', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
         filteredPurchases.map((p) => [
           p.billNo,
           p.date,
           p.supplierName,
-          p.items.map((i) => `${i.name} (${i.qty})`).join('; '),
+          formatItemsBreakdown(p.items).text,
           p.total,
           Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
           p.balance,
@@ -327,7 +332,7 @@ export const ReportDetailPage = ({
                 <StatusBadge status={s.status} />
               </div>
               <p className="text-[11px] text-slate-500">
-                {formatDate(s.date)} • {s.items.map((i) => `${i.name} (${i.qty})`).join(', ')}
+                {formatDate(s.date)} • {formatItemsBreakdown(s.items).text}
               </p>
               <div className="flex items-center justify-between text-xs pt-1 tabular-nums">
                 <span className="text-slate-600">
@@ -358,7 +363,7 @@ export const ReportDetailPage = ({
                 <StatusBadge status={p.status} />
               </div>
               <p className="text-[11px] text-slate-500">
-                {formatDate(p.date)} • {p.items.map((i) => `${i.name} (${i.qty})`).join(', ')}
+                {formatDate(p.date)} • {formatItemsBreakdown(p.items).text}
               </p>
               <div className="flex items-center justify-between text-xs pt-1 tabular-nums">
                 <span className="text-slate-600">

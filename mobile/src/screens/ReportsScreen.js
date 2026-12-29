@@ -17,7 +17,12 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, isWithinDatePreset } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatItemsBreakdown,
+  isWithinDatePreset,
+} from '../utils/formatters';
 import {
   buildTableReportHtml,
   exportCsvAndShare,
@@ -52,11 +57,12 @@ export const ReportsScreen = ({ navigation }) => {
     try {
       await exportCsvAndShare(
         `Sales_Report_${preset.replace(/\s+/g, '_')}`,
-        ['Invoice No', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
         filteredSales.map((s) => [
           s.invoiceNo,
           s.date,
           s.customerName,
+          formatItemsBreakdown(s.items).text,
           s.total,
           Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
           s.balance,
@@ -72,11 +78,12 @@ export const ReportsScreen = ({ navigation }) => {
     try {
       await exportCsvAndShare(
         `Purchase_Report_${preset.replace(/\s+/g, '_')}`,
-        ['Bill No', 'Date', 'Supplier', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Bill No', 'Date', 'Supplier', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
         filteredPurchases.map((p) => [
           p.billNo,
           p.date,
           p.supplierName,
+          formatItemsBreakdown(p.items).text,
           p.total,
           Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
           p.balance,
@@ -88,29 +95,71 @@ export const ReportsScreen = ({ navigation }) => {
     }
   };
 
-  const exportSummaryPdf = async (title = 'Business Summary Report') => {
+  const exportSalesPdf = async () => {
     if (exporting) return;
     try {
       setExporting(true);
+      const received = filteredSales.reduce(
+        (a, s) => a + Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+        0
+      );
+      const balance = filteredSales.reduce((a, s) => a + Number(s.balance || 0), 0);
       const html = buildTableReportHtml({
-        title,
-        subtitle: `Period: ${preset}`,
+        title: 'Sales Report',
+        subtitle: `Filter: ${preset}`,
         summaryCards: [
           { label: 'Total Sales', value: formatCurrency(totalSales) },
-          { label: 'Total Purchases', value: formatCurrency(totalPurchases) },
-          { label: 'Net Profit', value: formatCurrency(netProfit) },
-          { label: 'Pending', value: formatCurrency(pendingAmt) },
+          { label: 'Received', value: formatCurrency(received) },
+          { label: 'Pending', value: formatCurrency(balance) },
         ],
-        headers: ['Metric', 'Value'],
-        rows: [
-          ['Total Sales', formatCurrency(totalSales)],
-          ['Total Purchases', formatCurrency(totalPurchases)],
-          ['Operating Expenses', formatCurrency(totalExp)],
-          ['Net Profit', formatCurrency(netProfit)],
-          ['Pending Receivables', formatCurrency(pendingAmt)],
-        ],
+        headers: ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Balance', 'Total'],
+        rows: filteredSales.map((s) => [
+          s.invoiceNo,
+          formatDate(s.date),
+          s.customerName,
+          { __html: formatItemsBreakdown(s.items).html },
+          formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0)),
+          formatCurrency(s.balance),
+          formatCurrency(s.total),
+        ]),
       });
-      await exportHtmlToPdfAndShare(html, `${title.replace(/\s+/g, '_')}.pdf`);
+      await exportHtmlToPdfAndShare(html, `Sales_Report_${preset.replace(/\s+/g, '_')}.pdf`);
+    } catch (err) {
+      Alert.alert('PDF Export Error', err?.message || 'Could not generate PDF');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const exportPurchasesPdf = async () => {
+    if (exporting) return;
+    try {
+      setExporting(true);
+      const paid = filteredPurchases.reduce(
+        (a, p) => a + Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
+        0
+      );
+      const balance = filteredPurchases.reduce((a, p) => a + Number(p.balance || 0), 0);
+      const html = buildTableReportHtml({
+        title: 'Purchase Report',
+        subtitle: `Filter: ${preset}`,
+        summaryCards: [
+          { label: 'Total Purchases', value: formatCurrency(totalPurchases) },
+          { label: 'Paid', value: formatCurrency(paid) },
+          { label: 'Pending', value: formatCurrency(balance) },
+        ],
+        headers: ['Bill No', 'Date', 'Supplier', 'Items & Breakdown', 'Paid', 'Balance', 'Total'],
+        rows: filteredPurchases.map((p) => [
+          p.billNo,
+          formatDate(p.date),
+          p.supplierName,
+          { __html: formatItemsBreakdown(p.items).html },
+          formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0)),
+          formatCurrency(p.balance),
+          formatCurrency(p.total),
+        ]),
+      });
+      await exportHtmlToPdfAndShare(html, `Purchase_Report_${preset.replace(/\s+/g, '_')}.pdf`);
     } catch (err) {
       Alert.alert('PDF Export Error', err?.message || 'Could not generate PDF');
     } finally {
@@ -254,8 +303,8 @@ export const ReportsScreen = ({ navigation }) => {
         <Text style={styles.secTitle}>Quick Downloads</Text>
         <View style={styles.recBox}>
           {[
-            { name: 'Sales Report', onCsv: exportSalesCsv },
-            { name: 'Purchase Report', onCsv: exportPurchasesCsv },
+            { name: 'Sales Report', onPdf: exportSalesPdf, onCsv: exportSalesCsv },
+            { name: 'Purchase Report', onPdf: exportPurchasesPdf, onCsv: exportPurchasesCsv },
           ].map((r, idx) => (
             <View key={r.name} style={[styles.recRow, idx > 0 && styles.recBorder]}>
               <View style={styles.recLeft}>
@@ -266,7 +315,7 @@ export const ReportsScreen = ({ navigation }) => {
                 </View>
               </View>
               <View style={styles.recBtns}>
-                <TouchableOpacity onPress={() => exportSummaryPdf(r.name)} style={styles.pdfBtn}>
+                <TouchableOpacity onPress={r.onPdf} style={styles.pdfBtn}>
                   <Download size={12} color={COLORS.roseText} />
                   <Text style={styles.pdfTxt}>PDF</Text>
                 </TouchableOpacity>

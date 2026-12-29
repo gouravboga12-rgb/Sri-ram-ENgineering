@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Download, Printer, Share2, Edit3, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatItemsBreakdown } from '../../utils/formatters';
 import { BrandLogo } from '../common/BrandLogo';
 import { exportElementToPdf, printCurrentView } from '../../utils/exportUtils';
 
@@ -262,7 +262,15 @@ export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
           </div>
 
           {/* Items Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-brand-navy">
+                Particulars / Items Breakdown
+              </span>
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EAF6E6] border border-[#CBE7C3] text-[11px] font-bold text-[#266A15]">
+                {formatItemsBreakdown(isEditing ? editLines : sale.items).summaryLabel}
+              </span>
+            </div>
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-100 text-slate-700">
@@ -318,6 +326,21 @@ export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="bg-slate-50 font-extrabold text-brand-navy border-t-2 border-slate-200">
+                  <td colSpan={2} className="p-2.5">
+                    Total ({(isEditing ? editLines : sale.items).length}{' '}
+                    {(isEditing ? editLines : sale.items).length === 1 ? 'item' : 'items'})
+                  </td>
+                  <td className="p-2.5 text-right tabular-nums">
+                    {formatItemsBreakdown(isEditing ? editLines : sale.items).totalQty}
+                  </td>
+                  <td className="p-2.5" />
+                  <td className="p-2.5 text-right tabular-nums">
+                    {formatCurrency(subtotal)}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
 

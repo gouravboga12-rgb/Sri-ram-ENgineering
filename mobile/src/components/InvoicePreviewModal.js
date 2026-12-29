@@ -14,7 +14,7 @@ import {
 import { X, Download, Share2, Edit3, Check } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatItemsBreakdown } from '../utils/formatters';
 import { buildInvoiceHtml, exportHtmlToPdfAndShare } from '../utils/mobileExport';
 import { DateField } from './DateField';
 
@@ -78,8 +78,17 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
     if (downloading) return;
     try {
       setDownloading(true);
-      const html = buildInvoiceHtml(sale, customer);
-      await exportHtmlToPdfAndShare(html, `Invoice_${sale.invoiceNo}.pdf`);
+      const activeSale = isEditing
+        ? {
+            ...sale,
+            invoiceNo: editNo.trim() || sale.invoiceNo,
+            date: editDate || sale.date,
+            items: editLines,
+            gstPercent: Number(editGst) || 0,
+          }
+        : sale;
+      const html = buildInvoiceHtml(activeSale, customer);
+      await exportHtmlToPdfAndShare(html, `Invoice_${activeSale.invoiceNo}.pdf`);
     } catch (err) {
       Alert.alert('PDF Error', err?.message || 'PDF generation failed');
     } finally {
@@ -203,6 +212,14 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
             </View>
 
             {/* Items */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.navy }}>
+                Billed Items
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.greenDark }}>
+                {formatItemsBreakdown(isEditing ? editLines : sale.items || []).summaryLabel}
+              </Text>
+            </View>
             <View style={styles.tbl}>
               <View style={styles.tblHead}>
                 <Text style={[styles.th, { flex: 2 }]}>Item</Text>
