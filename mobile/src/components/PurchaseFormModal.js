@@ -13,7 +13,8 @@ import {
 import { X, Plus, Trash2, UserPlus, ChevronDown, Check, CheckSquare, Square } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, getTodayISO } from '../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from './DateField';
 import { SelectPickerModal } from './SelectPickerModal';
 
@@ -214,6 +215,20 @@ export const PurchaseFormModal = ({ visible, onClose, editingPurchase = null }) 
 
   const handleSubmit = async () => {
     if (!supplierId || saving) return;
+    const validLines = lines.filter((l) => l.name && l.qty > 0);
+    if (validLines.length === 0) {
+      showToast('Add at least one item with quantity > 0', 'error');
+      return;
+    }
+    const summaryLine =
+      surplusAdvance > 0
+        ? `Surplus Adv Credit: +${formatCurrency(surplusAdvance)}\nNet Supplier Advance: ${formatCurrency(remainingSupAdv)}`
+        : `Payable Balance: ${formatCurrency(balance)}`;
+    const ok = await confirmAction(
+      editingPurchase ? `Confirm Update Purchase (${editingPurchase.billNo})` : 'Confirm Save Purchase',
+      `Supplier: ${selectedSupplier?.name || 'Supplier'}\nDate: ${formatDate(date)} • Items: ${validLines.length}\nGrand Total: ${formatCurrency(grandTotal)}${effectiveAdv > 0 ? `\nAdvance Applied: ${formatCurrency(effectiveAdv)}` : ''}\nPaid Now: ${formatCurrency(paidAmount)}\n${summaryLine}`
+    );
+    if (!ok) return;
     setSaving(true);
     try {
       await savePurchase({
@@ -221,7 +236,7 @@ export const PurchaseFormModal = ({ visible, onClose, editingPurchase = null }) 
         supplierId,
         supplierName: selectedSupplier?.name || 'Supplier',
         date,
-        items: lines.filter((l) => l.name && l.qty > 0),
+        items: validLines,
         advanceAdjusted: effectiveAdv,
         paidAmount: Number(paidAmount) || 0,
       });

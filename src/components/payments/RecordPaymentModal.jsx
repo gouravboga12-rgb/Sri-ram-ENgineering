@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
 
 export const RecordPaymentModal = ({
   isOpen,
@@ -48,15 +48,31 @@ export const RecordPaymentModal = ({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const amt = Number(amount) || 0;
     const chosenBill = pendingBills.find((b) => b.id === refBillId);
+    const billLabel = type === 'Bill Payment' ? chosenBill?.invoiceNo || chosenBill?.billNo || '-' : '-';
+    const billBal = Number(chosenBill?.balance || 0);
+    const extra =
+      type === 'Bill Payment' && chosenBill
+        ? amt > billBal
+          ? `\nBill: ${billLabel} (Bal: ${formatCurrency(billBal)})\nExcess ${formatCurrency(amt - billBal)} → ${partyType} Advance`
+          : `\nBill: ${billLabel}\nNew Bill Balance: ${formatCurrency(Math.max(0, billBal - amt))}`
+        : '';
+    if (
+      !window.confirm(
+        `Confirm ${type}?\n\n${partyType}: ${selectedParty?.name || '-'}\nAmount: ${formatCurrency(amt)}\nMode: ${mode} • Date: ${formatDate(date)}${extra}`
+      )
+    ) {
+      return;
+    }
     recordPayment({
       partyType,
       partyId,
       partyName: selectedParty?.name || '',
       type,
       refBillId: type === 'Bill Payment' ? refBillId : '',
-      refBillNo: type === 'Bill Payment' ? chosenBill?.invoiceNo || chosenBill?.billNo || '-' : '-',
-      amount: Number(amount) || 0,
+      refBillNo: billLabel,
+      amount: amt,
       mode,
       date,
       notes,

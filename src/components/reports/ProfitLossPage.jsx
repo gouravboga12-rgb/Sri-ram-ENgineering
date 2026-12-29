@@ -33,6 +33,13 @@ export const ProfitLossPage = () => {
 
   const handleAddExpense = (e) => {
     e.preventDefault();
+    if (
+      !window.confirm(
+        `Confirm Record Expense?\n\nCategory: ${expForm.category}\nDescription: ${expForm.description}\nAmount: ${formatCurrency(expForm.amount)}\nDate: ${formatDate(expForm.date)}`
+      )
+    ) {
+      return;
+    }
     addExpense(expForm);
     setExpForm({ date: getTodayISO(), category: 'Transport & Loading', description: '', amount: '' });
     setExpOpen(false);

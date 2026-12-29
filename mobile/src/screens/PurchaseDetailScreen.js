@@ -19,6 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
 
@@ -62,6 +63,16 @@ export const PurchaseDetailScreen = ({ route, navigation }) => {
       showToast('Enter a valid payment amount', 'error');
       return;
     }
+    const curBal = Number(purchase.balance || 0);
+    const balLine =
+      amt > curBal
+        ? `Excess ${formatCurrency(amt - curBal)} → Supplier Advance`
+        : `New Payable Balance: ${formatCurrency(Math.max(0, curBal - amt))}`;
+    const ok = await confirmAction(
+      `Confirm Partial / Bill Payment`,
+      `Bill: ${purchase.billNo}\nSupplier: ${purchase.supplierName}\nPayment Now: ${formatCurrency(amt)}\n${balLine}\nMode: ${payForm.mode} • Date: ${formatDate(payForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSavingPay(true);
       await recordPayment({

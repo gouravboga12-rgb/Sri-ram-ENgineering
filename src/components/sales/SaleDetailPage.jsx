@@ -44,6 +44,18 @@ export const SaleDetailPage = ({ saleId, onBack, onOpenInvoice }) => {
     e.preventDefault();
     const amt = Number(payForm.amount) || 0;
     if (amt <= 0) return;
+    const curBal = Number(sale.balance || 0);
+    const balLine =
+      amt > curBal
+        ? `Excess ${formatCurrency(amt - curBal)} → Customer Advance`
+        : `New Balance Due: ${formatCurrency(Math.max(0, curBal - amt))}`;
+    if (
+      !window.confirm(
+        `Confirm Partial / Bill Payment?\n\nInvoice: ${sale.invoiceNo}\nCustomer: ${sale.customerName}\nPayment Now: ${formatCurrency(amt)}\n${balLine}\nMode: ${payForm.mode} • Date: ${formatDate(payForm.date)}`
+      )
+    ) {
+      return;
+    }
     recordPayment({
       partyType: 'Customer',
       partyId: sale.customerId,

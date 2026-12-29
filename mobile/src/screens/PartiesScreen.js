@@ -34,6 +34,7 @@ import {
   getTodayISO,
   compareNewestFirst,
 } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
 
@@ -168,6 +169,12 @@ export const PartiesScreen = ({ route, navigation }) => {
       showToast('Enter a valid amount', 'error');
       return;
     }
+    const amt = Number(advForm.amount) || 0;
+    const ok = await confirmAction(
+      advModal.mode === 'add' ? `Confirm Add ${kind} Advance` : 'Confirm Update Payment',
+      `${kind}: ${advModal.party?.name || '-'}\nAmount: ${formatCurrency(amt)}\nMode: ${advForm.mode} • Date: ${formatDate(advForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSavingAdv(true);
       if (advModal.mode === 'add') {

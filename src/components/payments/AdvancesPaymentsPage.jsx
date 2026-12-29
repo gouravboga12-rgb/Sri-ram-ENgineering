@@ -32,6 +32,14 @@ export const AdvancesPaymentsPage = ({ onOpenRecordPayment }) => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingPay || saving) return;
+    const amt = Number(editForm.amount) || 0;
+    if (
+      !window.confirm(
+        `Confirm Update Payment?\n\n${editingPay.partyType}: ${editingPay.partyName}\nType: ${editingPay.type}\nNew Amount: ${formatCurrency(amt)}\nMode: ${editForm.mode} • Date: ${formatDate(editForm.date)}`
+      )
+    ) {
+      return;
+    }
     try {
       setSaving(true);
       await updatePayment(editingPay.id, {

@@ -11,7 +11,8 @@ import {
 import { X, ChevronDown } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, getTodayISO } from '../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from './DateField';
 import { SelectPickerModal } from './SelectPickerModal';
 
@@ -62,14 +63,26 @@ export const RecordPaymentModal = ({
   const handleSave = async () => {
     const amt = Number(amount) || 0;
     if (!partyId || amt <= 0) return;
+    const billLabel = type === 'Bill Payment' ? selectedBill?.invoiceNo || selectedBill?.billNo || '-' : '-';
+    const billBal = Number(selectedBill?.balance || 0);
+    const extraLines =
+      type === 'Bill Payment' && selectedBill
+        ? amt > billBal
+          ? `\nBill: ${billLabel} (Bal: ${formatCurrency(billBal)})\nExcess ${formatCurrency(amt - billBal)} → ${partyType} Advance`
+          : `\nBill: ${billLabel}\nNew Bill Balance: ${formatCurrency(Math.max(0, billBal - amt))}`
+        : '';
+    const ok = await confirmAction(
+      `Confirm ${type}`,
+      `${partyType}: ${selectedParty?.name || '-'}\nAmount: ${formatCurrency(amt)}\nMode: ${mode} • Date: ${formatDate(date)}${extraLines}`
+    );
+    if (!ok) return;
     await recordPayment({
       partyType,
       partyId,
       partyName: selectedParty?.name || '',
       type,
       refBillId: type === 'Bill Payment' ? refBillId : '',
-      refBillNo:
-        type === 'Bill Payment' ? selectedBill?.invoiceNo || selectedBill?.billNo || '-' : '-',
+      refBillNo: billLabel,
       amount: amt,
       mode,
       date,

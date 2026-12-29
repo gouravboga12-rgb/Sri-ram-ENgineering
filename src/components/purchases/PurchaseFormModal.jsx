@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, UserPlus, Check, X, CheckSquare, Square } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
 
 export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) => {
   const { suppliers, items, payments, savePurchase, saveSupplier, saveItem } = useApp();
@@ -199,13 +199,25 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!supplierId || lines.length === 0) return;
+    const validLines = lines.filter((l) => l.name && l.qty > 0);
+    if (!supplierId || validLines.length === 0) return;
+    const summaryLine =
+      surplusAdvance > 0
+        ? `Surplus Adv Credit: +${formatCurrency(surplusAdvance)}\nNet Supplier Advance: ${formatCurrency(remainingSupAdv)}`
+        : `Payable Balance: ${formatCurrency(balance)}`;
+    if (
+      !window.confirm(
+        `${editingPurchase ? `Update Purchase (${editingPurchase.billNo})` : 'Confirm Save Purchase'}?\n\nSupplier: ${selectedSupplier?.name || 'Supplier'}\nDate: ${formatDate(date)} • Items: ${validLines.length}\nGrand Total: ${formatCurrency(grandTotal)}${effectiveAdv > 0 ? `\nAdvance Applied: ${formatCurrency(effectiveAdv)}` : ''}\nPaid Now: ${formatCurrency(paidAmount)}\n${summaryLine}`
+      )
+    ) {
+      return;
+    }
     await savePurchase({
       ...(editingPurchase || {}),
       supplierId,
       supplierName: selectedSupplier?.name || 'Supplier',
       date,
-      items: lines.filter((l) => l.name && l.qty > 0),
+      items: validLines,
       advanceAdjusted: effectiveAdv,
       paidAmount: Number(paidAmount) || 0,
     });

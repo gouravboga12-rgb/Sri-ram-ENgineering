@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, UserPlus, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
 
 export const SaleFormModal = ({
   isOpen,
@@ -174,13 +174,25 @@ export const SaleFormModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!customerId || lines.length === 0) return;
+    const validLines = lines.filter((l) => l.name && l.qty > 0);
+    if (!customerId || validLines.length === 0) return;
+    const summaryLine =
+      surplusAdvance > 0
+        ? `Surplus Adv Credit: +${formatCurrency(surplusAdvance)}\nNet Customer Advance: ${formatCurrency(remainingCustAdv)}`
+        : `Remaining Balance: ${formatCurrency(balance)}`;
+    if (
+      !window.confirm(
+        `${editingSale ? `Update Sale (${editingSale.invoiceNo})` : 'Confirm Save Sale'}?\n\nCustomer: ${selectedCustomer?.name || 'Walk-in Customer'}\nDate: ${formatDate(date)} • Items: ${validLines.length}\nGrand Total: ${formatCurrency(grandTotal)}${effectiveAdv > 0 ? `\nAdvance Applied: ${formatCurrency(effectiveAdv)}` : ''}\nPaid Now: ${formatCurrency(paidAmount)} (${paymentMode})\n${summaryLine}`
+      )
+    ) {
+      return;
+    }
     const saved = await saveSale({
       ...(editingSale || {}),
       customerId,
       customerName: selectedCustomer?.name || 'Walk-in Customer',
       date,
-      items: lines.filter((l) => l.name && l.qty > 0),
+      items: validLines,
       advanceAdjusted: effectiveAdv,
       paidAmount: Number(paidAmount) || 0,
       paymentMode,

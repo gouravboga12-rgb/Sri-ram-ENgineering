@@ -18,6 +18,7 @@ import {
   getTodayISO,
   isWithinDatePreset,
 } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from '../components/DateField';
 
 const PRESETS = ['Today', 'This Week', 'This Month', 'All'];
@@ -58,6 +59,11 @@ export const ProfitLossScreen = ({ navigation }) => {
       showToast('Please enter category, description and amount', 'error');
       return;
     }
+    const ok = await confirmAction(
+      'Confirm Record Expense',
+      `Category: ${expForm.category.trim()}\nDescription: ${expForm.description.trim()}\nAmount: ${formatCurrency(expForm.amount)}\nDate: ${formatDate(expForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSaving(true);
       await addExpense(expForm);

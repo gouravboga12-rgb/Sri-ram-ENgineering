@@ -22,6 +22,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from '../components/DateField';
 
 const PAY_MODES = ['Cash', 'UPI / PhonePe', 'Bank Transfer'];
@@ -77,6 +78,11 @@ export const AccountLedgerScreen = ({ navigation }) => {
       showToast('Person Name and Amount Taken are required', 'error');
       return;
     }
+    const ok = await confirmAction(
+      'Confirm Account Entry',
+      `Person: ${entryForm.personName.trim()}\nAmount Taken: ${formatCurrency(entryForm.amountTaken)}\nDate: ${formatDate(entryForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSaving(true);
       await saveAccountEntry(entryForm);
@@ -96,10 +102,17 @@ export const AccountLedgerScreen = ({ navigation }) => {
 
   const handleRecordPayment = async () => {
     if (!selectedEntry) return;
-    if (!(Number(payForm.amount) > 0)) {
+    const amt = Number(payForm.amount) || 0;
+    if (!(amt > 0)) {
       showToast('Enter a valid amount', 'error');
       return;
     }
+    const curRemaining = Math.max(0, Number(selectedEntry.amountTaken || 0) - getPaidTotal(selectedEntry));
+    const ok = await confirmAction(
+      'Confirm Ledger Payment',
+      `Person: ${selectedEntry.personName}\nPaid Now: ${formatCurrency(amt)}\nRemaining After Payment: ${formatCurrency(Math.max(0, curRemaining - amt))}\nMode: ${payForm.mode} • Date: ${formatDate(payForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSaving(true);
       await recordAccountInstallment(selectedEntry.id, payForm);

@@ -87,6 +87,13 @@ export const PettyCashPage = () => {
       showToast('Enter particular expense details and amount', 'error');
       return;
     }
+    if (
+      !window.confirm(
+        `${editingId ? 'Confirm Update Expense' : 'Confirm Petty Cash Expense'}?\n\nParticular: ${description.trim()}\nAmount: ${formatCurrency(numAmt)}\nDate: ${formatDate(date || todayStr)}`
+      )
+    ) {
+      return;
+    }
     try {
       setSaving(true);
       const payload = {

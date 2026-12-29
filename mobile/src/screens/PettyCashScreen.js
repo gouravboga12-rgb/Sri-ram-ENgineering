@@ -22,6 +22,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from '../components/DateField';
 import {
   buildTableReportHtml,
@@ -109,6 +110,11 @@ export const PettyCashScreen = ({ navigation }) => {
       showToast('Enter particular expense details and amount', 'error');
       return;
     }
+    const ok = await confirmAction(
+      editingId ? 'Confirm Update Expense' : 'Confirm Petty Cash Expense',
+      `Particular: ${description.trim()}\nAmount: ${formatCurrency(numAmt)}\nDate: ${formatDate(date || todayStr)}`
+    );
+    if (!ok) return;
     try {
       setSaving(true);
       const payload = {

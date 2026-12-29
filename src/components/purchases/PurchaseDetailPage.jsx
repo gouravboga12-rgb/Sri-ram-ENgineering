@@ -46,6 +46,18 @@ export const PurchaseDetailPage = ({ purchaseId, onBack, onOpenSupplierLedger })
     e.preventDefault();
     const amt = Number(payForm.amount) || 0;
     if (amt <= 0) return;
+    const curBal = Number(purchase.balance || 0);
+    const balLine =
+      amt > curBal
+        ? `Excess ${formatCurrency(amt - curBal)} → Supplier Advance`
+        : `New Payable Balance: ${formatCurrency(Math.max(0, curBal - amt))}`;
+    if (
+      !window.confirm(
+        `Confirm Partial / Bill Payment?\n\nBill: ${purchase.billNo}\nSupplier: ${purchase.supplierName}\nPayment Now: ${formatCurrency(amt)}\n${balLine}\nMode: ${payForm.mode} • Date: ${formatDate(payForm.date)}`
+      )
+    ) {
+      return;
+    }
     await recordPayment({
       partyType: 'Supplier',
       partyId: purchase.supplierId,

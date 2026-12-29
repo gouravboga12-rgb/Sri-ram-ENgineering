@@ -141,6 +141,14 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
   const handleSaveAdvanceModal = async (e) => {
     e.preventDefault();
     if (!advModal || savingAdv) return;
+    const amt = Number(advForm.amount) || 0;
+    if (
+      !window.confirm(
+        `${advModal.mode === 'add' ? `Add ${kind} Advance` : 'Update Payment'}?\n\n${kind}: ${advModal.party?.name || '-'}\nAmount: ${formatCurrency(amt)}\nMode: ${advForm.mode} • Date: ${formatDate(advForm.date)}`
+      )
+    ) {
+      return;
+    }
     try {
       setSavingAdv(true);
       if (advModal.mode === 'add') {

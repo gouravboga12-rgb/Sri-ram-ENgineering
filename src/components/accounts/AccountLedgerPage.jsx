@@ -59,6 +59,13 @@ export const AccountLedgerPage = () => {
 
   const handleCreateEntry = (e) => {
     e.preventDefault();
+    if (
+      !window.confirm(
+        `Confirm Account Entry?\n\nPerson: ${entryForm.personName}\nAmount Taken: ${formatCurrency(entryForm.amountTaken)}\nDate: ${formatDate(entryForm.date)}`
+      )
+    ) {
+      return;
+    }
     saveAccountEntry(entryForm);
     setEntryForm({
       personName: '',
@@ -74,6 +81,15 @@ export const AccountLedgerPage = () => {
   const handleRecordPayment = (e) => {
     e.preventDefault();
     if (!selectedEntry) return;
+    const amt = Number(payForm.amount) || 0;
+    const curRemaining = Math.max(0, Number(selectedEntry.amountTaken || 0) - getPaidTotal(selectedEntry));
+    if (
+      !window.confirm(
+        `Confirm Ledger Payment?\n\nPerson: ${selectedEntry.personName}\nPaid Now: ${formatCurrency(amt)}\nRemaining After Payment: ${formatCurrency(Math.max(0, curRemaining - amt))}\nMode: ${payForm.mode} • Date: ${formatDate(payForm.date)}`
+      )
+    ) {
+      return;
+    }
     recordAccountInstallment(selectedEntry.id, payForm);
     setPayForm({ date: getTodayISO(), amount: '', mode: 'Cash', notes: '' });
     setView('ledger');

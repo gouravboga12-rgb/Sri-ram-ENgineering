@@ -13,6 +13,7 @@ import { HandCoins, Plus, Trash2, ArrowLeft, Edit3, X } from 'lucide-react-nativ
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, compareNewestFirst } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from '../components/DateField';
 
 const MODES = ['Cash', 'UPI / PhonePe', 'Bank Transfer', 'NEFT / RTGS', 'Opening / Manual'];
@@ -44,6 +45,12 @@ export const AdvancesPaymentsScreen = ({ navigation, onOpenRecordPayment }) => {
 
   const handleSaveEdit = async () => {
     if (!editingPay || saving) return;
+    const amt = Number(editForm.amount) || 0;
+    const ok = await confirmAction(
+      'Confirm Update Payment',
+      `${editingPay.partyType}: ${editingPay.partyName}\nType: ${editingPay.type}\nNew Amount: ${formatCurrency(amt)}\nMode: ${editForm.mode} • Date: ${formatDate(editForm.date)}`
+    );
+    if (!ok) return;
     try {
       setSaving(true);
       await updatePayment(editingPay.id, {

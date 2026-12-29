@@ -13,7 +13,8 @@ import {
 import { X, Plus, Trash2, UserPlus, ChevronDown, Check } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, getTodayISO } from '../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { confirmAction } from '../utils/confirmAction';
 import { DateField } from './DateField';
 import { SelectPickerModal } from './SelectPickerModal';
 
@@ -194,6 +195,20 @@ export const SaleFormModal = ({
 
   const handleSubmit = async () => {
     if (!customerId || saving) return;
+    const validLines = lines.filter((l) => l.name && l.qty > 0);
+    if (validLines.length === 0) {
+      showToast('Add at least one item with quantity > 0', 'error');
+      return;
+    }
+    const summaryLine =
+      surplusAdvance > 0
+        ? `Surplus Adv Credit: +${formatCurrency(surplusAdvance)}\nNet Customer Advance: ${formatCurrency(remainingCustAdv)}`
+        : `Remaining Balance: ${formatCurrency(balance)}`;
+    const ok = await confirmAction(
+      editingSale ? `Confirm Update Sale (${editingSale.invoiceNo})` : 'Confirm Save Sale',
+      `Customer: ${selectedCustomer?.name || 'Walk-in Customer'}\nDate: ${formatDate(date)} • Items: ${validLines.length}\nGrand Total: ${formatCurrency(grandTotal)}${effectiveAdv > 0 ? `\nAdvance Applied: ${formatCurrency(effectiveAdv)}` : ''}\nPaid Now: ${formatCurrency(paidAmount)} (${paymentMode})\n${summaryLine}`
+    );
+    if (!ok) return;
     setSaving(true);
     try {
       const saved = await saveSale({
@@ -201,7 +216,7 @@ export const SaleFormModal = ({
         customerId,
         customerName: selectedCustomer?.name || 'Walk-in Customer',
         date,
-        items: lines.filter((l) => l.name && l.qty > 0),
+        items: validLines,
         advanceAdjusted: effectiveAdv,
         paidAmount: Number(paidAmount) || 0,
         paymentMode,
