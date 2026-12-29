@@ -127,6 +127,7 @@ export const LoginScreen = () => {
                   onChangeText={setUsername}
                   style={styles.input}
                   placeholder="admin or phone"
+                  placeholderTextColor={COLORS.textLight}
                   autoCapitalize="none"
                 />
               </View>
@@ -151,6 +152,7 @@ export const LoginScreen = () => {
                   secureTextEntry={!showPwd}
                   style={styles.input}
                   placeholder="Enter admin password"
+                  placeholderTextColor={COLORS.textLight}
                 />
                 <TouchableOpacity onPress={() => setShowPwd((v) => !v)}>
                   {showPwd ? (
@@ -274,6 +276,7 @@ export const LoginScreen = () => {
                   keyboardType="number-pad"
                   maxLength={6}
                   placeholder="123456"
+                  placeholderTextColor={COLORS.textLight}
                   style={[styles.input, { letterSpacing: 4, fontWeight: '800' }]}
                 />
               </View>
@@ -285,6 +288,7 @@ export const LoginScreen = () => {
                   onChangeText={setNewPwd}
                   secureTextEntry
                   placeholder="Minimum 4 characters"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
               </View>

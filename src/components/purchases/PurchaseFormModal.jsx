@@ -176,6 +176,12 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
           name: saved.name,
           rate: saved.purchaseRate || 0,
         });
+        if (selectedSupplier && (selectedSupplier.productIds || []).length > 0 && !selectedSupplier.productIds.includes(saved.id)) {
+          await saveSupplier({
+            ...selectedSupplier,
+            productIds: [...(selectedSupplier.productIds || []), saved.id],
+          });
+        }
       }
       setInlineProd({
         name: '',
@@ -467,29 +473,59 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <input
-                  type="text"
-                  value={inlineProd.name}
-                  onChange={(e) => setInlineProd((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="Product Name *"
-                  className="col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                />
-                <input
-                  type="text"
-                  value={inlineProd.brand}
-                  onChange={(e) => setInlineProd((f) => ({ ...f, brand: e.target.value }))}
-                  placeholder="Brand"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  value={inlineProd.purchaseRate}
-                  onChange={(e) => setInlineProd((f) => ({ ...f, purchaseRate: e.target.value }))}
-                  placeholder="Purchase ₹"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                />
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="col-span-2 sm:col-span-2">
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Product Name *</label>
+                  <input
+                    type="text"
+                    value={inlineProd.name}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. 2HP Submersible Pump"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Brand</label>
+                  <input
+                    type="text"
+                    value={inlineProd.brand}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, brand: e.target.value }))}
+                    placeholder="NESA"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">SKU / Unit</label>
+                  <input
+                    type="text"
+                    value={inlineProd.sku}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, sku: e.target.value }))}
+                    placeholder="Auto SKU"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Purchase ₹</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inlineProd.purchaseRate}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, purchaseRate: e.target.value }))}
+                    placeholder="0"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Sale ₹</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={inlineProd.saleRate}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, saleRate: e.target.value }))}
+                    placeholder="0"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
               </div>
               <div className="flex justify-end gap-2">
                 <button

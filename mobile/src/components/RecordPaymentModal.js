@@ -147,6 +147,7 @@ export const RecordPaymentModal = ({
                   onChangeText={setAmount}
                   keyboardType="numeric"
                   placeholder="0"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
                 {type === 'Bill Payment' &&
@@ -174,6 +175,7 @@ export const RecordPaymentModal = ({
               value={notes}
               onChangeText={setNotes}
               placeholder="Optional note"
+              placeholderTextColor={COLORS.textLight}
               style={styles.input}
             />
           </ScrollView>

@@ -194,11 +194,11 @@ export const InventoryScreen = ({ navigation }) => {
             <TouchableOpacity onPress={() => setView('list')} style={styles.backBtn}>
               <ArrowLeft size={19} color="#FFFFFF" />
             </TouchableOpacity>
-            <View>
-              <Text style={styles.bannerTitle}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.bannerTitle} numberOfLines={1}>
                 {editing ? 'Edit Product' : 'Add Product'}
               </Text>
-              <Text style={styles.bannerSub}>Inventory catalog</Text>
+              <Text style={styles.bannerSub} numberOfLines={1}>Inventory catalog</Text>
             </View>
           </View>
         </View>
@@ -396,9 +396,9 @@ export const InventoryScreen = ({ navigation }) => {
             <ArrowLeft size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <Boxes size={21} color="#FFFFFF" />
-          <View>
-            <Text style={styles.bannerTitle}>Inventory</Text>
-            <Text style={styles.bannerSub}>Motors, pumps & electronics stock</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>Inventory</Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>Motors, pumps & electronics stock</Text>
           </View>
         </View>
         <TouchableOpacity onPress={() => openForm(null)} style={styles.addBtn}>
@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  bannerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bannerLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   backBtn: {
     padding: 7,
     borderRadius: 9,
@@ -582,6 +582,7 @@ const styles = StyleSheet.create({
   bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
   addBtn: {
+    flexShrink: 0,
     backgroundColor: COLORS.greenActive,
     paddingHorizontal: 11,
     paddingVertical: 7,

@@ -66,9 +66,9 @@ export const AdvancesPaymentsScreen = ({ navigation, onOpenRecordPayment }) => {
             <ArrowLeft size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <HandCoins size={21} color="#FFFFFF" />
-          <View>
-            <Text style={styles.bannerTitle}>Advances & Payments</Text>
-            <Text style={styles.bannerSub}>Track advances, part & full settlements</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>Advances & Payments</Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>Track advances, part & full settlements</Text>
           </View>
         </View>
         <TouchableOpacity onPress={onOpenRecordPayment} style={styles.addBtn}>
@@ -268,11 +268,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  bannerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bannerLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   backBtn: { padding: 7, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)' },
   bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
   addBtn: {
+    flexShrink: 0,
     backgroundColor: COLORS.greenBright,
     paddingHorizontal: 12,
     paddingVertical: 7,

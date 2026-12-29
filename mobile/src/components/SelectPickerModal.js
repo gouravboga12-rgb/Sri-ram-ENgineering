@@ -42,6 +42,7 @@ export const SelectPickerModal = ({
               value={q}
               onChangeText={setQ}
               placeholder="Search..."
+              placeholderTextColor={COLORS.textLight}
               style={styles.searchInput}
             />
           </View>
@@ -56,7 +57,7 @@ export const SelectPickerModal = ({
               style={styles.addNewBtn}
             >
               <Plus size={16} color="#FFFFFF" />
-              <Text style={styles.addNewTxt}>{addNewLabel}</Text>
+              <Text style={styles.addNewTxt}>{addNewLabel.replace(/^\+\s*/, '')}</Text>
             </TouchableOpacity>
           )}
 
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  searchInput: { flex: 1, fontSize: 13, padding: 0 },
+  searchInput: { flex: 1, fontSize: 13, color: COLORS.text, padding: 0 },
   addNewBtn: {
     backgroundColor: COLORS.greenActive,
     borderRadius: 10,

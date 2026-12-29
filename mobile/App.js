@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   Image,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import * as Updates from 'expo-updates';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -46,6 +48,7 @@ import { InvoicesScreen } from './src/screens/InvoicesScreen';
 import { AdvancesPaymentsScreen } from './src/screens/AdvancesPaymentsScreen';
 import { ProfitLossScreen } from './src/screens/ProfitLossScreen';
 import { TransactionHistoryScreen } from './src/screens/TransactionHistoryScreen';
+import { PettyCashScreen } from './src/screens/PettyCashScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -118,6 +121,28 @@ const MainApp = () => {
     bill: null,
   });
   const [changePwdOpen, setChangePwdOpen] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        if (!Updates.isEnabled) return;
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          Alert.alert(
+            'App Update Ready',
+            'A new Over-The-Air update has been downloaded. Reload now to apply the latest fixes?',
+            [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Reload Now', onPress: () => Updates.reloadAsync() },
+            ]
+          );
+        }
+      } catch {
+        // Ignore offline/dev check errors silently on startup
+      }
+    })();
+  }, []);
 
   if (booting) {
     return (
@@ -272,6 +297,7 @@ const MainApp = () => {
               )}
             </Stack.Screen>
             <Stack.Screen name="ProfitLoss" component={ProfitLossScreen} />
+            <Stack.Screen name="PettyCash" component={PettyCashScreen} />
             <Stack.Screen name="TransactionHistory" component={TransactionHistoryScreen} />
           </Stack.Navigator>
         </NavigationContainer>

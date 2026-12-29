@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   View,
@@ -6,6 +6,8 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   StyleSheet,
 } from 'react-native';
 import { X, Plus, Trash2, UserPlus, ChevronDown, Check } from 'lucide-react-native';
@@ -22,7 +24,8 @@ export const SaleFormModal = ({
   openInvoiceOnSave = false,
   onInvoiceGenerated,
 }) => {
-  const { customers, items, sales, payments, saveSale, saveCustomer, saveItem } = useApp();
+  const { customers, items, sales, payments, saveSale, saveCustomer, saveItem, showToast } = useApp();
+  const scrollRef = useRef(null);
   const [customerId, setCustomerId] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
@@ -35,9 +38,18 @@ export const SaleFormModal = ({
 
   // Inline Customer & Product creation (no stacked popups)
   const [showInlineCust, setShowInlineCust] = useState(false);
-  const [inlineCust, setInlineCust] = useState({ name: '', phone: '', address: '', advance: 0 });
+  const [inlineCust, setInlineCust] = useState({ name: '', phone: '', address: '', advance: '' });
+  const [savingCust, setSavingCust] = useState(false);
   const [inlineProdIdx, setInlineProdIdx] = useState(null);
-  const [inlineProd, setInlineProd] = useState({ name: '', brand: 'NESA', saleRate: '' });
+  const [inlineProd, setInlineProd] = useState({
+    name: '',
+    brand: 'NESA',
+    sku: '',
+    unit: 'pcs',
+    purchaseRate: '',
+    saleRate: '',
+  });
+  const [savingProd, setSavingProd] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -113,39 +125,71 @@ export const SaleFormModal = ({
   };
 
   const handleSaveInlineCustomer = async () => {
-    if (!inlineCust.name.trim() || !inlineCust.phone.trim()) return;
-    const saved = await saveCustomer({
-      ...inlineCust,
-      advanceBalance: Number(inlineCust.advance) || 0,
-    });
-    if (saved?.id) {
-      setCustomerId(saved.id);
-      setAdvanceAdjusted(0);
+    if (!inlineCust.name.trim() || !inlineCust.phone.trim()) {
+      showToast('Enter customer name and phone number', 'error');
+      return;
     }
-    setInlineCust({ name: '', phone: '', address: '', advance: 0 });
-    setShowInlineCust(false);
+    try {
+      setSavingCust(true);
+      const saved = await saveCustomer({
+        name: inlineCust.name.trim(),
+        phone: inlineCust.phone.trim(),
+        address: inlineCust.address.trim(),
+        advanceBalance: Number(inlineCust.advance) || 0,
+      });
+      if (saved?.id) {
+        setCustomerId(saved.id);
+        setAdvanceAdjusted(0);
+      }
+      setInlineCust({ name: '', phone: '', address: '', advance: '' });
+      setShowInlineCust(false);
+    } catch (err) {
+      showToast(err?.message || 'Could not save customer', 'error');
+    } finally {
+      setSavingCust(false);
+    }
   };
 
   const handleSaveInlineProduct = async () => {
-    if (!inlineProd.name.trim() || inlineProdIdx === null) return;
-    const saved = await saveItem({
-      ...inlineProd,
-      purchaseRate: 0,
-      saleRate: Number(inlineProd.saleRate) || 0,
-      stockQty: 0,
-      minStock: 5,
-      unit: 'pcs',
-      imageUrl: '',
-    });
-    if (saved?.id) {
-      updateLine(inlineProdIdx, {
-        itemId: saved.id,
-        name: saved.name,
-        rate: saved.saleRate || 0,
-      });
+    if (!inlineProd.name.trim()) {
+      showToast('Enter product name', 'error');
+      return;
     }
-    setInlineProd({ name: '', brand: 'NESA', saleRate: '' });
-    setInlineProdIdx(null);
+    const targetIdx = inlineProdIdx !== null ? inlineProdIdx : 0;
+    try {
+      setSavingProd(true);
+      const saved = await saveItem({
+        name: inlineProd.name.trim(),
+        brand: inlineProd.brand.trim() || 'NESA',
+        sku: inlineProd.sku.trim(),
+        unit: inlineProd.unit.trim() || 'pcs',
+        purchaseRate: Number(inlineProd.purchaseRate) || 0,
+        saleRate: Number(inlineProd.saleRate) || 0,
+        stockQty: 0,
+        minStock: 5,
+        imageUrl: '',
+      });
+      if (saved?.id) {
+        updateLine(targetIdx, {
+          itemId: saved.id,
+          name: saved.name,
+          rate: saved.saleRate || 0,
+        });
+      }
+      setInlineProd({
+        name: '',
+        brand: 'NESA',
+        sku: '',
+        unit: 'pcs',
+        purchaseRate: '',
+        saleRate: '',
+      });
+      setInlineProdIdx(null);
+    } catch (err) {
+      showToast(err?.message || 'Could not save product', 'error');
+    } finally {
+      setSavingProd(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -174,7 +218,10 @@ export const SaleFormModal = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.overlay}
+      >
         <View style={styles.card}>
           <View style={styles.head}>
             <Text style={styles.title}>
@@ -185,7 +232,11 @@ export const SaleFormModal = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={styles.label}>Customer</Text>
             <View style={styles.custRow}>
               <TouchableOpacity
@@ -208,32 +259,63 @@ export const SaleFormModal = ({
             {showInlineCust && (
               <View style={styles.inlineBox}>
                 <Text style={styles.inlineTitle}>New Customer Details</Text>
-                <TextInput
-                  value={inlineCust.name}
-                  onChangeText={(v) => setInlineCust((f) => ({ ...f, name: v }))}
-                  placeholder="Customer Name *"
-                  style={styles.inlineInput}
-                />
-                <TextInput
-                  value={inlineCust.phone}
-                  onChangeText={(v) => setInlineCust((f) => ({ ...f, phone: v }))}
-                  placeholder="Phone Number *"
-                  keyboardType="phone-pad"
-                  style={styles.inlineInput}
-                />
-                <TextInput
-                  value={inlineCust.address}
-                  onChangeText={(v) => setInlineCust((f) => ({ ...f, address: v }))}
-                  placeholder="Address (Optional)"
-                  style={styles.inlineInput}
-                />
+                <View>
+                  <Text style={styles.fieldLbl}>Customer Name *</Text>
+                  <TextInput
+                    value={inlineCust.name}
+                    onChangeText={(v) => setInlineCust((f) => ({ ...f, name: v }))}
+                    placeholder="Enter customer name"
+                    placeholderTextColor={COLORS.textLight}
+                    style={styles.inlineInput}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>Phone Number *</Text>
+                    <TextInput
+                      value={inlineCust.phone}
+                      onChangeText={(v) => setInlineCust((f) => ({ ...f, phone: v }))}
+                      placeholder="10-digit mobile"
+                      placeholderTextColor={COLORS.textLight}
+                      keyboardType="phone-pad"
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>Opening Advance (₹)</Text>
+                    <TextInput
+                      value={inlineCust.advance}
+                      onChangeText={(v) => setInlineCust((f) => ({ ...f, advance: v }))}
+                      placeholder="0"
+                      placeholderTextColor={COLORS.textLight}
+                      keyboardType="numeric"
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                </View>
+                <View>
+                  <Text style={styles.fieldLbl}>Address (Optional)</Text>
+                  <TextInput
+                    value={inlineCust.address}
+                    onChangeText={(v) => setInlineCust((f) => ({ ...f, address: v }))}
+                    placeholder="Village / Town / Street"
+                    placeholderTextColor={COLORS.textLight}
+                    style={styles.inlineInput}
+                  />
+                </View>
                 <View style={styles.inlineActions}>
                   <TouchableOpacity onPress={() => setShowInlineCust(false)} style={styles.smCancel}>
                     <Text style={styles.smCancelTxt}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={handleSaveInlineCustomer} style={styles.smSave}>
+                  <TouchableOpacity
+                    disabled={savingCust}
+                    onPress={handleSaveInlineCustomer}
+                    style={[styles.smSave, savingCust && { opacity: 0.6 }]}
+                  >
                     <Check size={13} color="#FFFFFF" />
-                    <Text style={styles.smSaveTxt}>Save & Select</Text>
+                    <Text style={styles.smSaveTxt}>
+                      {savingCust ? 'Saving...' : 'Save & Select'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -244,16 +326,114 @@ export const SaleFormModal = ({
 
             <View style={styles.itemsHead}>
               <Text style={styles.label}>Items (Admin sets price)</Text>
-              <TouchableOpacity
-                onPress={() =>
-                  setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
-                }
-                style={styles.addLineBtn}
-              >
-                <Plus size={13} color={COLORS.navy} />
-                <Text style={styles.addLineTxt}>Add Line</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TouchableOpacity
+                  onPress={() => setInlineProdIdx(lines.length > 0 ? lines.length - 1 : 0)}
+                  style={styles.addLineBtn}
+                >
+                  <Plus size={13} color={COLORS.greenDark} />
+                  <Text style={[styles.addLineTxt, { color: COLORS.greenDark }]}>New Product</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() =>
+                    setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+                  }
+                  style={styles.addLineBtn}
+                >
+                  <Plus size={13} color={COLORS.navy} />
+                  <Text style={styles.addLineTxt}>Add Line</Text>
+                </TouchableOpacity>
+              </View>
             </View>
+
+            {inlineProdIdx !== null && (
+              <View style={[styles.inlineBox, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
+                <Text style={[styles.inlineTitle, { color: COLORS.greenDark }]}>
+                  New Product Details (Line {inlineProdIdx + 1})
+                </Text>
+                <View>
+                  <Text style={styles.fieldLbl}>Product Name *</Text>
+                  <TextInput
+                    value={inlineProd.name}
+                    onChangeText={(v) => setInlineProd((f) => ({ ...f, name: v }))}
+                    placeholder="e.g. 2HP Submersible Motor"
+                    placeholderTextColor={COLORS.textLight}
+                    style={styles.inlineInput}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>Brand</Text>
+                    <TextInput
+                      value={inlineProd.brand}
+                      onChangeText={(v) => setInlineProd((f) => ({ ...f, brand: v }))}
+                      placeholder="NESA"
+                      placeholderTextColor={COLORS.textLight}
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>SKU / Code</Text>
+                    <TextInput
+                      value={inlineProd.sku}
+                      onChangeText={(v) => setInlineProd((f) => ({ ...f, sku: v }))}
+                      placeholder="Auto SKU"
+                      placeholderTextColor={COLORS.textLight}
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>Purchase (₹)</Text>
+                    <TextInput
+                      value={inlineProd.purchaseRate}
+                      onChangeText={(v) => setInlineProd((f) => ({ ...f, purchaseRate: v }))}
+                      placeholder="0"
+                      placeholderTextColor={COLORS.textLight}
+                      keyboardType="numeric"
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLbl}>Sale Rate (₹)</Text>
+                    <TextInput
+                      value={inlineProd.saleRate}
+                      onChangeText={(v) => setInlineProd((f) => ({ ...f, saleRate: v }))}
+                      placeholder="0"
+                      placeholderTextColor={COLORS.textLight}
+                      keyboardType="numeric"
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                  <View style={{ width: 70 }}>
+                    <Text style={styles.fieldLbl}>Unit</Text>
+                    <TextInput
+                      value={inlineProd.unit}
+                      onChangeText={(v) => setInlineProd((f) => ({ ...f, unit: v }))}
+                      placeholder="pcs"
+                      placeholderTextColor={COLORS.textLight}
+                      style={styles.inlineInput}
+                    />
+                  </View>
+                </View>
+                <View style={styles.inlineActions}>
+                  <TouchableOpacity onPress={() => setInlineProdIdx(null)} style={styles.smCancel}>
+                    <Text style={styles.smCancelTxt}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={savingProd}
+                    onPress={handleSaveInlineProduct}
+                    style={[styles.smSave, { backgroundColor: COLORS.greenActive }, savingProd && { opacity: 0.6 }]}
+                  >
+                    <Check size={13} color="#FFFFFF" />
+                    <Text style={styles.smSaveTxt}>
+                      {savingProd ? 'Saving...' : 'Save & Select'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
 
             {lines.map((line, idx) => (
               <View key={idx} style={styles.lineBox}>
@@ -275,6 +455,7 @@ export const SaleFormModal = ({
                       onChangeText={(v) => updateLine(idx, { qty: v === '' ? 0 : Number(v) })}
                       keyboardType="numeric"
                       placeholder="1"
+                      placeholderTextColor={COLORS.textLight}
                       style={styles.miniInput}
                     />
                   </View>
@@ -285,6 +466,7 @@ export const SaleFormModal = ({
                       onChangeText={(v) => updateLine(idx, { rate: v === '' ? 0 : Number(v) })}
                       keyboardType="numeric"
                       placeholder="0"
+                      placeholderTextColor={COLORS.textLight}
                       style={styles.miniInput}
                     />
                   </View>
@@ -303,45 +485,6 @@ export const SaleFormModal = ({
                 </View>
               </View>
             ))}
-
-            {inlineProdIdx !== null && (
-              <View style={[styles.inlineBox, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
-                <Text style={[styles.inlineTitle, { color: COLORS.greenDark }]}>New Product</Text>
-                <TextInput
-                  value={inlineProd.name}
-                  onChangeText={(v) => setInlineProd((f) => ({ ...f, name: v }))}
-                  placeholder="Product Name *"
-                  style={styles.inlineInput}
-                />
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput
-                    value={inlineProd.brand}
-                    onChangeText={(v) => setInlineProd((f) => ({ ...f, brand: v }))}
-                    placeholder="Brand"
-                    style={[styles.inlineInput, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={inlineProd.saleRate}
-                    onChangeText={(v) => setInlineProd((f) => ({ ...f, saleRate: v }))}
-                    placeholder="Sale ₹"
-                    keyboardType="numeric"
-                    style={[styles.inlineInput, { flex: 1 }]}
-                  />
-                </View>
-                <View style={styles.inlineActions}>
-                  <TouchableOpacity onPress={() => setInlineProdIdx(null)} style={styles.smCancel}>
-                    <Text style={styles.smCancelTxt}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleSaveInlineProduct}
-                    style={[styles.smSave, { backgroundColor: COLORS.greenActive }]}
-                  >
-                    <Check size={13} color="#FFFFFF" />
-                    <Text style={styles.smSaveTxt}>Save & Select</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
 
             {/* Totals & GST */}
             <View style={styles.summaryBox}>
@@ -371,6 +514,7 @@ export const SaleFormModal = ({
                   onChangeText={(v) => setGstPercent(v === '' ? 0 : Number(v))}
                   keyboardType="numeric"
                   placeholder="%"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.gstInput}
                 />
               </View>
@@ -416,6 +560,7 @@ export const SaleFormModal = ({
                     }
                     keyboardType="numeric"
                     placeholder="0"
+                    placeholderTextColor={COLORS.textLight}
                     style={styles.inlineInput}
                   />
                 </View>
@@ -430,6 +575,7 @@ export const SaleFormModal = ({
                       onChangeText={(v) => setPaidAmount(v === '' ? 0 : Number(v))}
                       keyboardType="numeric"
                       placeholder="0"
+                      placeholderTextColor={COLORS.textLight}
                       style={[styles.inlineInput, { flex: 1 }]}
                     />
                     <TouchableOpacity
@@ -525,7 +671,7 @@ export const SaleFormModal = ({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
 
       <SelectPickerModal
         visible={pickerState?.kind === 'cust'}
@@ -536,8 +682,11 @@ export const SaleFormModal = ({
           label: c.name,
           sub: c.advanceBalance > 0 ? `Adv: ${formatCurrency(c.advanceBalance)}` : c.phone,
         }))}
-        addNewLabel="+ Add New Customer"
-        onAddNew={() => setShowInlineCust(true)}
+        addNewLabel="Add New Customer"
+        onAddNew={() => {
+          setShowInlineCust(true);
+          setTimeout(() => scrollRef.current?.scrollTo({ y: 0, animated: true }), 120);
+        }}
         onSelect={(val) => {
           setCustomerId(val);
           setAdvanceAdjusted(0);
@@ -553,8 +702,11 @@ export const SaleFormModal = ({
           label: it.name,
           sub: `Stock: ${it.stockQty} ${it.unit} • Ref Sale: ${formatCurrency(it.saleRate)}`,
         }))}
-        addNewLabel="+ Add New Product"
-        onAddNew={() => setInlineProdIdx(pickerState?.idx ?? 0)}
+        addNewLabel="Add New Product"
+        onAddNew={() => {
+          setInlineProdIdx(pickerState?.idx ?? 0);
+          setTimeout(() => scrollRef.current?.scrollTo({ y: 120, animated: true }), 120);
+        }}
         onSelect={(val) => {
           const found = items.find((i) => i.id === val);
           if (found && pickerState?.idx !== undefined) {
@@ -618,7 +770,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
     fontSize: 12.5,
+    color: COLORS.text,
   },
+  fieldLbl: { fontSize: 10.5, fontWeight: '700', color: COLORS.textMuted, marginBottom: 3 },
   inlineActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
   smCancel: {
     paddingHorizontal: 10,
@@ -660,6 +814,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     fontSize: 12.5,
+    color: COLORS.text,
     textAlign: 'right',
   },
   lineTotal: { fontSize: 12.5, fontWeight: '800', color: COLORS.text, paddingVertical: 6 },
@@ -692,6 +847,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 4,
     fontSize: 11.5,
+    color: COLORS.text,
     textAlign: 'right',
   },
   totRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

@@ -12,6 +12,7 @@ import {
   CalendarDays,
   ChevronRight,
   LogOut,
+  Wallet,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -74,6 +75,13 @@ export const MoreHub = ({ onNavigate }) => {
       desc: 'All sales & purchases',
       icon: History,
       tone: 'bg-[#E8F7F4] border-[#C2EAE2] text-teal-700',
+    },
+    {
+      id: 'petty-cash',
+      title: 'Petty Cash',
+      desc: 'Daily operating expenses',
+      icon: Wallet,
+      tone: 'bg-[#FDECEC] border-[#F5C6C6] text-rose-600',
     },
     {
       id: 'reports',

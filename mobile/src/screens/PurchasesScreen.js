@@ -98,6 +98,7 @@ export const PurchasesScreen = ({
             value={search}
             onChangeText={setSearch}
             placeholder="Search by Bill No, Supplier or Item"
+            placeholderTextColor={COLORS.textLight}
             style={styles.searchInput}
           />
         </View>

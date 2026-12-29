@@ -623,9 +623,11 @@ export const PartiesScreen = ({ route, navigation }) => {
           ) : (
             <Truck size={21} color="#FFFFFF" />
           )}
-          <View>
-            <Text style={styles.bannerTitle}>{kind}s</Text>
-            <Text style={styles.bannerSub}>Manage {kind.toLowerCase()}s, advances & ledgers</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>{kind}s</Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>
+              Manage {kind.toLowerCase()}s, advances & ledgers
+            </Text>
           </View>
         </View>
         <TouchableOpacity onPress={() => openForm(null)} style={styles.addBtn}>
@@ -779,11 +781,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  bannerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bannerLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   backBtn: { padding: 7, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)' },
   bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
   addBtn: {
+    flexShrink: 0,
     backgroundColor: COLORS.greenActive,
     paddingHorizontal: 11,
     paddingVertical: 7,

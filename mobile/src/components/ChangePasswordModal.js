@@ -78,6 +78,7 @@ export const ChangePasswordModal = ({ visible, onClose }) => {
             keyboardType="email-address"
             autoCapitalize="none"
             placeholder="Email for OTP password resets"
+            placeholderTextColor={COLORS.textLight}
             style={styles.input}
           />
           <View style={styles.actions}>

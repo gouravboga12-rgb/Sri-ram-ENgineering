@@ -22,6 +22,7 @@ import { RecordPaymentModal } from './components/payments/RecordPaymentModal';
 import { InvoicesListPage } from './components/invoices/InvoicesListPage';
 import { InvoicePreviewModal } from './components/invoices/InvoicePreviewModal';
 import { TransactionHistoryPage } from './components/transactions/TransactionHistoryPage';
+import { PettyCashPage } from './components/expenses/PettyCashPage';
 
 const MainRouter = () => {
   const { isAuthenticated } = useApp();
@@ -137,6 +138,8 @@ const MainRouter = () => {
         return <AdvancesPaymentsPage onOpenRecordPayment={openRecordPayment} />;
       case 'profit-loss':
         return <ProfitLossPage />;
+      case 'petty-cash':
+        return <PettyCashPage />;
       case 'transactions':
         return (
           <TransactionHistoryPage

@@ -298,6 +298,18 @@ export const AppProvider = ({ children }) => {
     showToast('Expense recorded');
   };
 
+  const updateExpense = async (id, patch) => {
+    const updated = await apiRequest(`/expenses/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    setData((d) => ({
+      ...d,
+      expenses: d.expenses.map((e) => (e.id === id ? updated : e)),
+    }));
+    showToast('Expense updated');
+  };
+
   const deleteExpense = async (id) => {
     await apiRequest(`/expenses/${id}`, { method: 'DELETE' });
     setData((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id) }));
@@ -348,6 +360,7 @@ export const AppProvider = ({ children }) => {
         recordAccountInstallment,
         deleteAccountEntry,
         addExpense,
+        updateExpense,
         deleteExpense,
       }}
     >

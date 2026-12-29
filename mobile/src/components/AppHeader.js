@@ -5,11 +5,13 @@ import {
   Image,
   TouchableOpacity,
   Modal,
+  Alert,
   StyleSheet,
   ScrollView,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Bell, User, ArrowLeft, KeyRound, RotateCcw, LogOut, X } from 'lucide-react-native';
+import * as Updates from 'expo-updates';
+import { Bell, User, ArrowLeft, KeyRound, RotateCcw, RefreshCw, LogOut, X } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency } from '../utils/formatters';
@@ -18,6 +20,40 @@ export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChang
   const { businessProfile, sales, purchases, logout, refreshAll } = useApp();
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [checkingOta, setCheckingOta] = useState(false);
+
+  const handleCheckOtaUpdate = async () => {
+    if (checkingOta) return;
+    setProfileOpen(false);
+    try {
+      if (!Updates.isEnabled) {
+        Alert.alert(
+          'OTA Not Active in This Build',
+          'Over-The-Air updates only run on the installed release APK (97b51e96 or newer).'
+        );
+        return;
+      }
+      setCheckingOta(true);
+      const res = await Updates.checkForUpdateAsync();
+      if (res.isAvailable) {
+        await Updates.fetchUpdateAsync();
+        Alert.alert(
+          'App Update Ready',
+          'A new Over-The-Air update has been downloaded. Reload now to apply it?',
+          [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Reload Now', onPress: () => Updates.reloadAsync() },
+          ]
+        );
+      } else {
+        Alert.alert('App Up to Date', 'You already have the latest Over-The-Air update.');
+      }
+    } catch (err) {
+      Alert.alert('Update Check Failed', err?.message || 'Could not check for updates.');
+    } finally {
+      setCheckingOta(false);
+    }
+  };
 
   const pendingSales = sales.filter((s) => s.status !== 'Paid');
   const pendingPurchases = purchases.filter((p) => p.status !== 'Paid');
@@ -119,6 +155,9 @@ export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChang
             <View style={styles.profHead}>
               <Text style={styles.popTitle}>{businessProfile.proprietor}</Text>
               <Text style={styles.profSub}>{businessProfile.phone}</Text>
+              <Text style={styles.otaMeta}>
+                v1.0.0 • {Updates.updateId ? `OTA ${Updates.updateId.slice(0, 8)}` : 'Built-in'}
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.menuBtn}
@@ -139,6 +178,12 @@ export const AppHeader = ({ showBack = false, onBack, onNavigateTab, onOpenChang
             >
               <RotateCcw size={15} color={COLORS.textMuted} />
               <Text style={styles.menuTxt}>Sync Live Data</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.menuBtn} onPress={handleCheckOtaUpdate}>
+              <RefreshCw size={15} color={COLORS.greenDark} />
+              <Text style={[styles.menuTxt, { color: COLORS.greenDark }]}>
+                {checkingOta ? 'Checking Update...' : 'Check App Update'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.menuBtn}
@@ -287,6 +332,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textMuted,
     marginTop: 2,
+  },
+  otaMeta: {
+    fontSize: 10,
+    color: COLORS.navy,
+    fontWeight: '700',
+    marginTop: 3,
   },
   menuBtn: {
     flexDirection: 'row',

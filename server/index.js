@@ -1673,8 +1673,22 @@ app.post('/api/expenses', authMiddleware, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO expenses (id, date, category, description, amount)
        VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [id, ex.date, ex.category, ex.description || '', Number(ex.amount) || 0]
+      [id, ex.date, ex.category || 'Petty Cash', ex.description || '', Number(ex.amount) || 0]
     );
+    res.json({ ...rows[0], amount: Number(rows[0].amount || 0) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/expenses/:id', authMiddleware, async (req, res) => {
+  try {
+    const ex = req.body;
+    const { rows } = await pool.query(
+      `UPDATE expenses SET date=$1, category=$2, description=$3, amount=$4 WHERE id=$5 RETURNING *`,
+      [ex.date, ex.category || 'Petty Cash', ex.description || '', Number(ex.amount) || 0, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Expense not found' });
     res.json({ ...rows[0], amount: Number(rows[0].amount || 0) });
   } catch (err) {
     res.status(500).json({ error: err.message });

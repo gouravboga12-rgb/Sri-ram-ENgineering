@@ -13,6 +13,7 @@ import {
   CalendarDays,
   ChevronRight,
   LogOut,
+  Wallet,
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
@@ -94,6 +95,15 @@ export const MoreScreen = ({ navigation }) => {
       bg: '#E8F7F4',
       border: '#C2EAE2',
       color: '#0F766E',
+    },
+    {
+      route: 'PettyCash',
+      title: 'Petty Cash',
+      desc: 'Daily operating expenses',
+      icon: Wallet,
+      bg: COLORS.roseSoftBg,
+      border: COLORS.roseSoftBorder,
+      color: COLORS.roseText,
     },
     {
       route: 'ReportsTab',

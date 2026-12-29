@@ -101,6 +101,7 @@ export const SalesScreen = ({
             value={search}
             onChangeText={setSearch}
             placeholder="Search by Invoice No, Customer or Item"
+            placeholderTextColor={COLORS.textLight}
             style={styles.searchInput}
           />
         </View>

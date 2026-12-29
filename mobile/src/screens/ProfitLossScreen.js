@@ -81,9 +81,9 @@ export const ProfitLossScreen = ({ navigation }) => {
             <ArrowLeft size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <TrendingUp size={21} color="#FFFFFF" />
-          <View>
-            <Text style={styles.bannerTitle}>Profit & Loss</Text>
-            <Text style={styles.bannerSub}>Sales, COGS & operating expenses</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>Profit & Loss</Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>Sales, COGS & operating expenses</Text>
           </View>
         </View>
         <TouchableOpacity onPress={() => setExpOpen(true)} style={styles.addBtn}>
@@ -209,6 +209,8 @@ export const ProfitLossScreen = ({ navigation }) => {
                   value={expForm.amount}
                   onChangeText={(v) => setExpForm((f) => ({ ...f, amount: v }))}
                   keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
               </View>
@@ -219,6 +221,8 @@ export const ProfitLossScreen = ({ navigation }) => {
               <TextInput
                 value={expForm.category}
                 onChangeText={(v) => setExpForm((f) => ({ ...f, category: v }))}
+                placeholder="e.g. Transport & Loading"
+                placeholderTextColor={COLORS.textLight}
                 style={styles.input}
               />
             </View>
@@ -228,6 +232,8 @@ export const ProfitLossScreen = ({ navigation }) => {
               <TextInput
                 value={expForm.description}
                 onChangeText={(v) => setExpForm((f) => ({ ...f, description: v }))}
+                placeholder="Expense details..."
+                placeholderTextColor={COLORS.textLight}
                 style={styles.input}
               />
             </View>
@@ -264,11 +270,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  bannerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bannerLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   backBtn: { padding: 7, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)' },
   bannerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   bannerSub: { color: '#DBEAFE', fontSize: 11, marginTop: 1 },
   addBtn: {
+    flexShrink: 0,
     backgroundColor: COLORS.greenBright,
     paddingHorizontal: 11,
     paddingVertical: 7,
