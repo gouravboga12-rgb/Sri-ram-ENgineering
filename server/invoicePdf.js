@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import { LOGO_DATA_URI } from './logoBase64.js';
 
 const STORE_PROFILE = {
@@ -33,7 +32,8 @@ const fmtDate = (dateStr) => {
   });
 };
 
-export function generateInvoicePdfBase64(sale, customer = null) {
+export async function generateInvoicePdfBase64(sale, customer = null) {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;

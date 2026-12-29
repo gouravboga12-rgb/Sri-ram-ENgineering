@@ -1742,7 +1742,7 @@ app.post('/api/export/invoice-pdf', authMiddleware, async (req, res) => {
             .query('SELECT * FROM customers WHERE id = $1', [sale.customerId])
             .then((r) => (r.rows[0] ? mapCustomer(r.rows[0]) : null))
         : null);
-    const base64 = generateInvoicePdfBase64(sale, resolvedCustomer);
+    const base64 = await generateInvoicePdfBase64(sale, resolvedCustomer);
     const safeNo = String(sale.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9._-]+/g, '_');
     const filename = `Invoice_${safeNo}.pdf`;
     if (req.query.raw === '1') {
