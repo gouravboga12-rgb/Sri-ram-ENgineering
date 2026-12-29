@@ -28,7 +28,7 @@ import { ChangePasswordModal } from './src/components/ChangePasswordModal';
 import { SaleFormModal } from './src/components/SaleFormModal';
 import { PurchaseFormModal } from './src/components/PurchaseFormModal';
 import { RecordPaymentModal } from './src/components/RecordPaymentModal';
-import { InvoicePreviewModal } from './src/components/InvoicePreviewModal';
+import { InvoicePreviewScreen } from './src/components/InvoicePreviewModal';
 
 import { LoginScreen } from './src/screens/LoginScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -117,7 +117,6 @@ const MainApp = () => {
     partyType: 'Customer',
     bill: null,
   });
-  const [invoiceSale, setInvoiceSale] = useState(null);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
 
   if (booting) {
@@ -157,6 +156,12 @@ const MainApp = () => {
     setPayModal({ open: true, partyType: 'Customer', bill: null });
   const openBillPayment = (partyType, bill) =>
     setPayModal({ open: true, partyType, bill });
+  const openInvoice = (sale) => {
+    if (!sale) return;
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('InvoicePreview', { saleId: sale.id, sale });
+    }
+  };
 
   const showHeaderBack = currentRoute && !TAB_ROUTES.includes(currentRoute);
 
@@ -209,7 +214,7 @@ const MainApp = () => {
                         onOpenNewPurchase={openNewPurchase}
                         onOpenRecordPayment={openRecordPayment}
                         onOpenGenerateInvoice={openGenerateInvoice}
-                        onOpenInvoice={setInvoiceSale}
+                        onOpenInvoice={openInvoice}
                       />
                     )}
                   </Tab.Screen>
@@ -219,7 +224,7 @@ const MainApp = () => {
                         {...props}
                         onOpenNewSale={openNewSale}
                         onEditSale={openEditSale}
-                        onOpenInvoice={setInvoiceSale}
+                        onOpenInvoice={openInvoice}
                         onRecordBillPayment={openBillPayment}
                       />
                     )}
@@ -241,7 +246,7 @@ const MainApp = () => {
             </Stack.Screen>
 
             <Stack.Screen name="SaleDetail">
-              {(props) => <SaleDetailScreen {...props} onOpenInvoice={setInvoiceSale} />}
+              {(props) => <SaleDetailScreen {...props} onOpenInvoice={openInvoice} />}
             </Stack.Screen>
             <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen} />
             <Stack.Screen name="ReportDetail" component={ReportDetailScreen} />
@@ -252,11 +257,12 @@ const MainApp = () => {
               {(props) => (
                 <InvoicesScreen
                   {...props}
-                  onOpenInvoice={setInvoiceSale}
+                  onOpenInvoice={openInvoice}
                   onGenerateNewInvoice={openGenerateInvoice}
                 />
               )}
             </Stack.Screen>
+            <Stack.Screen name="InvoicePreview" component={InvoicePreviewScreen} />
             <Stack.Screen name="AdvancesPayments">
               {(props) => (
                 <AdvancesPaymentsScreen
@@ -275,7 +281,7 @@ const MainApp = () => {
         visible={saleModal.open}
         editingSale={saleModal.editing}
         openInvoiceOnSave={saleModal.openInvoiceOnSave}
-        onInvoiceGenerated={(sale) => setInvoiceSale(sale)}
+        onInvoiceGenerated={(sale) => openInvoice(sale)}
         onClose={() =>
           setSaleModal({ open: false, editing: null, openInvoiceOnSave: false })
         }
@@ -290,11 +296,6 @@ const MainApp = () => {
         presetPartyType={payModal.partyType}
         presetBill={payModal.bill}
         onClose={() => setPayModal({ open: false, partyType: 'Customer', bill: null })}
-      />
-      <InvoicePreviewModal
-        visible={Boolean(invoiceSale)}
-        sale={invoiceSale}
-        onClose={() => setInvoiceSale(null)}
       />
       <ChangePasswordModal
         visible={changePwdOpen}

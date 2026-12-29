@@ -11,15 +11,15 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
-import { X, Download, Share2, Edit3, Check } from 'lucide-react-native';
+import { X, ArrowLeft, Download, Share2, Edit3, Check } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, formatItemsBreakdown } from '../utils/formatters';
 import { buildInvoiceHtml, exportHtmlToPdfAndShare } from '../utils/mobileExport';
 import { DateField } from './DateField';
 
-export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
-  const { businessProfile, customers, sales, saveSale, showToast } = useApp();
+function InvoiceContent({ saleProp, onClose, isScreen = false }) {
+  const { businessProfile, customers, sales, saveSale } = useApp();
   const sale = sales.find((s) => s.id === saleProp?.id) || saleProp;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -29,7 +29,16 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
   const [editGst, setEditGst] = useState(0);
   const [editLines, setEditLines] = useState([]);
 
-  if (!sale) return null;
+  if (!sale) {
+    return isScreen ? (
+      <View style={styles.emptyWrap}>
+        <Text style={styles.emptyTxt}>Invoice not found.</Text>
+        <TouchableOpacity onPress={onClose} style={styles.emptyBtn}>
+          <Text style={styles.emptyBtnTxt}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    ) : null;
+  }
 
   const customer = customers.find((c) => c.id === sale.customerId);
   const subtotal = (isEditing ? editLines : sale.items || []).reduce(
@@ -102,17 +111,33 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <View style={styles.head}>
-            <Text style={styles.title}>Invoice • {sale.invoiceNo}</Text>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={COLORS.textMuted} />
+    <View style={isScreen ? styles.screenCard : styles.card}>
+      {isScreen ? (
+        <View style={styles.banner}>
+          <View style={styles.bannerLeft}>
+            <TouchableOpacity onPress={onClose} style={styles.backBtn}>
+              <ArrowLeft size={18} color="#FFFFFF" />
             </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.bannerTitle} numberOfLines={1}>
+                Invoice • {sale.invoiceNo}
+              </Text>
+              <Text style={styles.bannerSub} numberOfLines={1}>
+                {sale.customerName} • {formatDate(sale.date)}
+              </Text>
+            </View>
           </View>
+        </View>
+      ) : (
+        <View style={styles.head}>
+          <Text style={styles.title}>Invoice • {sale.invoiceNo}</Text>
+          <TouchableOpacity onPress={onClose}>
+            <X size={20} color={COLORS.textMuted} />
+          </TouchableOpacity>
+        </View>
+      )}
 
-          <View style={styles.actionRow}>
+      <View style={[styles.actionRow, isScreen && styles.screenActionRow]}>
             {!isEditing ? (
               <TouchableOpacity onPress={startEdit} style={styles.editBtn}>
                 <Edit3 size={14} color={COLORS.navy} />
@@ -141,12 +166,14 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
                 style={styles.pdfBtn}
               >
                 <Download size={14} color="#FFFFFF" />
-                <Text style={styles.pdfBtnTxt}>{downloading ? '...' : 'PDF'}</Text>
+                <Text style={styles.pdfBtnTxt}>
+                  {downloading ? 'Generating...' : 'Download PDF'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.sheet}>
+          <ScrollView contentContainerStyle={[styles.sheet, isScreen && styles.screenSheet]}>
             {isEditing && (
               <View style={styles.editPanel}>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -303,13 +330,58 @@ export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
               </View>
             </View>
           </ScrollView>
-        </View>
+    </View>
+  );
+}
+
+export const InvoicePreviewScreen = ({ route, navigation }) => {
+  const { sale, saleId } = route.params || {};
+  return (
+    <InvoiceContent
+      saleProp={sale || (saleId ? { id: saleId } : null)}
+      onClose={() => navigation.goBack()}
+      isScreen
+    />
+  );
+};
+
+export const InvoicePreviewModal = ({ visible, onClose, sale: saleProp }) => {
+  if (!visible || !saleProp) return null;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <InvoiceContent saleProp={saleProp} onClose={onClose} isScreen={false} />
       </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
+  screenCard: { flex: 1, backgroundColor: '#FFFFFF' },
+  banner: {
+    backgroundColor: COLORS.navyDark,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bannerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  bannerSub: { color: '#CBD5E1', fontSize: 11 },
+  screenActionRow: { paddingHorizontal: 14, paddingTop: 10, marginBottom: 4 },
+  screenSheet: { paddingHorizontal: 14, paddingBottom: 28 },
+  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: COLORS.bg },
+  emptyTxt: { fontSize: 14, color: COLORS.textMuted, fontWeight: '600' },
+  emptyBtn: { backgroundColor: COLORS.navy, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10 },
+  emptyBtnTxt: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 12 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, maxHeight: '92%' },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },

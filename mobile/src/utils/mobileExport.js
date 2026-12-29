@@ -14,6 +14,23 @@ import { LOGO_DATA_URI } from '../theme/logoBase64';
 
 const SAVED_DIR_KEY = 'srirama_export_dir_uri';
 
+function sanitizeFilename(filename, ext) {
+  const raw = String(filename || 'document').trim();
+  const base = raw.toLowerCase().endsWith(ext) ? raw.slice(0, -ext.length) : raw;
+  const safe = base.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'document';
+  return `${safe}${ext}`;
+}
+
+async function writeLocalFileToDir(targetDir, localFile, cleanName, mimeType) {
+  try {
+    await localFile.copy(targetDir, { overwrite: true });
+  } catch {
+    const safFile = targetDir.createFile(cleanName, mimeType);
+    const bytes = await localFile.bytes();
+    await safFile.write(bytes);
+  }
+}
+
 /**
  * Copies a local File into a user-selected public phone folder (e.g. Downloads / Documents)
  * via Android Storage Access Framework so the device's Files/Downloads app can see & open it.
@@ -42,15 +59,22 @@ async function saveFileToPhoneFolder(localFile, cleanName, mimeType) {
   if (!targetDir) return null;
 
   try {
-    await localFile.copy(targetDir, { overwrite: true });
-  } catch {
-    // Fallback: create SAF document & write bytes directly
-    const safFile = targetDir.createFile(cleanName, mimeType);
-    const bytes = await localFile.bytes();
-    await safFile.write(bytes);
+    await writeLocalFileToDir(targetDir, localFile, cleanName, mimeType);
+    return targetDir.uri;
+  } catch (err) {
+    // Saved SAF folder permission may have been revoked; clear cache and prompt once more cleanly
+    if (savedUri) {
+      await AsyncStorage.removeItem(SAVED_DIR_KEY);
+      const repickedDir = await Directory.pickDirectoryAsync();
+      if (!repickedDir) return null;
+      if (repickedDir.uri) {
+        await AsyncStorage.setItem(SAVED_DIR_KEY, repickedDir.uri);
+      }
+      await writeLocalFileToDir(repickedDir, localFile, cleanName, mimeType);
+      return repickedDir.uri;
+    }
+    throw err;
   }
-
-  return targetDir.uri;
 }
 
 /**
@@ -58,7 +82,7 @@ async function saveFileToPhoneFolder(localFile, cleanName, mimeType) {
  */
 export async function exportHtmlToPdfAndShare(html, filename = 'document.pdf') {
   const { uri } = await Print.printToFileAsync({ html });
-  const cleanName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  const cleanName = sanitizeFilename(filename, '.pdf');
 
   let pdfFile = new File(uri);
   try {
@@ -151,7 +175,7 @@ export async function exportCsvAndShare(filename, headers, rows) {
     '\uFEFF' +
     [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
 
-  const cleanName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
+  const cleanName = sanitizeFilename(filename, '.csv');
   const csvFile = new File(Paths.cache, cleanName);
   csvFile.create({ overwrite: true });
   await csvFile.write(csvContent);
