@@ -13,6 +13,7 @@ import { TrendingUp, Plus, Trash2, ArrowLeft, X } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import {
+  computeTradingProfit,
   formatCurrency,
   formatDate,
   getTodayISO,
@@ -24,7 +25,7 @@ import { DateField } from '../components/DateField';
 const PRESETS = ['Today', 'This Week', 'This Month', 'All'];
 
 export const ProfitLossScreen = ({ navigation }) => {
-  const { sales, purchases, expenses, addExpense, deleteExpense, showToast } = useApp();
+  const { sales, purchases, expenses, items, addExpense, deleteExpense, showToast } = useApp();
   const [preset, setPreset] = useState('This Month');
   const [expOpen, setExpOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,11 +49,18 @@ export const ProfitLossScreen = ({ navigation }) => {
     [expenses, preset]
   );
 
-  const revenue = fSales.reduce((s, x) => s + Number(x.total || 0), 0);
-  const cogs = fPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
-  const totalExpenses = fExpenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const grossProfit = revenue - cogs;
-  const netProfit = grossProfit - totalExpenses;
+  const {
+    revenue,
+    soldGoodsCost,
+    grossProfit,
+    marginPct,
+    operatingExpenses: totalExpenses,
+    netProfit,
+    inventoryValue,
+  } = computeTradingProfit(fSales, items, fExpenses);
+  const totalPurchased = fPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
+  const custDue = fSales.reduce((s, x) => s + Number(x.balance || 0), 0);
+  const supDue = fPurchases.reduce((s, x) => s + Number(x.balance || 0), 0);
 
   const handleAddExpense = async () => {
     if (!(Number(expForm.amount) > 0) || !expForm.category.trim() || !expForm.description.trim()) {
@@ -113,26 +121,29 @@ export const ProfitLossScreen = ({ navigation }) => {
           ))}
         </View>
 
-        {/* P&L Statement Card */}
+        {/* Trading P&L Statement Card */}
         <View style={styles.plCard}>
+          <Text style={{ fontSize: 11.5, fontWeight: '800', color: COLORS.navy, marginBottom: 4 }}>
+            Trading Profit & Loss (Actual Profit on Sold Goods)
+          </Text>
           <View style={styles.plRow}>
-            <Text style={styles.plLbl}>Total Sales Revenue</Text>
+            <Text style={styles.plLbl}>Total Sales Revenue ({fSales.length} inv.)</Text>
             <Text style={styles.plVal}>{formatCurrency(revenue)}</Text>
           </View>
           <View style={styles.plRow}>
-            <Text style={styles.plLbl}>Less: Cost of Goods / Purchases</Text>
+            <Text style={styles.plLbl}>Less: Cost of Sold Items</Text>
             <Text style={[styles.plVal, { color: COLORS.roseText }]}>
-              - {formatCurrency(cogs)}
+              - {formatCurrency(soldGoodsCost)}
             </Text>
           </View>
           <View style={[styles.plRow, styles.plDivider]}>
-            <Text style={styles.plBoldLbl}>Gross Profit</Text>
+            <Text style={styles.plBoldLbl}>Gross Trading Profit ({marginPct}%)</Text>
             <Text style={[styles.plBoldVal, { color: COLORS.navy }]}>
               {formatCurrency(grossProfit)}
             </Text>
           </View>
           <View style={styles.plRow}>
-            <Text style={styles.plLbl}>Less: Recorded Expenses</Text>
+            <Text style={styles.plLbl}>Less: Operating Expenses (Petty Cash)</Text>
             <Text style={[styles.plVal, { color: COLORS.roseText }]}>
               - {formatCurrency(totalExpenses)}
             </Text>
@@ -146,6 +157,35 @@ export const ProfitLossScreen = ({ navigation }) => {
               ]}
             >
               {formatCurrency(netProfit)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Stock & Cash Position Summary */}
+        <View style={styles.plCard}>
+          <Text style={{ fontSize: 11.5, fontWeight: '800', color: COLORS.navy, marginBottom: 4 }}>
+            Stock & Cash Position
+          </Text>
+          <View style={styles.plRow}>
+            <Text style={styles.plLbl}>Stock Purchased ({fPurchases.length} bills)</Text>
+            <Text style={styles.plVal}>{formatCurrency(totalPurchased)}</Text>
+          </View>
+          <View style={styles.plRow}>
+            <Text style={styles.plLbl}>Unsold Inventory Value</Text>
+            <Text style={[styles.plVal, { color: COLORS.navy }]}>
+              {formatCurrency(inventoryValue)}
+            </Text>
+          </View>
+          <View style={styles.plRow}>
+            <Text style={styles.plLbl}>Customer Pending Due (To Receive)</Text>
+            <Text style={[styles.plVal, { color: COLORS.greenDark }]}>
+              {formatCurrency(custDue)}
+            </Text>
+          </View>
+          <View style={styles.plRow}>
+            <Text style={styles.plLbl}>Supplier Pending Due (To Pay)</Text>
+            <Text style={[styles.plVal, { color: COLORS.roseText }]}>
+              {formatCurrency(supDue)}
             </Text>
           </View>
         </View>

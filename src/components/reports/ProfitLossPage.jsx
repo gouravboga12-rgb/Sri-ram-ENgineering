@@ -1,11 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { TrendingUp, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO, isWithinDatePreset } from '../../utils/formatters';
+import { computeTradingProfit, formatCurrency, formatDate, getTodayISO, isWithinDatePreset } from '../../utils/formatters';
 import { Modal } from '../common/Modal';
 
 export const ProfitLossPage = () => {
-  const { sales, purchases, expenses, addExpense, deleteExpense } = useApp();
+  const { sales, purchases, expenses, items, addExpense, deleteExpense } = useApp();
   const [preset, setPreset] = useState('This Month');
   const [expOpen, setExpOpen] = useState(false);
   const [expForm, setExpForm] = useState({
@@ -25,11 +25,18 @@ export const ProfitLossPage = () => {
     [expenses, preset]
   );
 
-  const revenue = fSales.reduce((s, x) => s + Number(x.total || 0), 0);
-  const cogs = fPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
-  const totalExpenses = fExpenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const grossProfit = revenue - cogs;
-  const netProfit = grossProfit - totalExpenses;
+  const {
+    revenue,
+    soldGoodsCost,
+    grossProfit,
+    marginPct,
+    operatingExpenses: totalExpenses,
+    netProfit,
+    inventoryValue,
+  } = computeTradingProfit(fSales, items, fExpenses);
+  const totalPurchased = fPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
+  const custDue = fSales.reduce((s, x) => s + Number(x.balance || 0), 0);
+  const supDue = fPurchases.reduce((s, x) => s + Number(x.balance || 0), 0);
 
   const handleAddExpense = (e) => {
     e.preventDefault();
@@ -82,26 +89,29 @@ export const ProfitLossPage = () => {
         ))}
       </div>
 
-      {/* P&L Statement Card */}
+      {/* Trading P&L Statement Card */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
+          Trading Profit & Loss
+        </p>
         <div className="flex justify-between text-sm">
           <span className="text-slate-600 font-medium">Total Sales Revenue</span>
           <span className="font-bold text-slate-900 tabular-nums">{formatCurrency(revenue)}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-slate-600 font-medium">Less: Cost of Goods / Purchases</span>
-          <span className="font-bold text-rose-600 tabular-nums">- {formatCurrency(cogs)}</span>
+          <span className="text-slate-600 font-medium">Less: Cost of Sold Goods</span>
+          <span className="font-bold text-rose-600 tabular-nums">- {formatCurrency(soldGoodsCost)}</span>
         </div>
         <div className="flex justify-between text-sm pt-2 border-t border-slate-100">
-          <span className="font-bold text-slate-800">Gross Profit</span>
+          <span className="font-bold text-slate-800">Gross Profit ({marginPct.toFixed(1)}%)</span>
           <span className="font-extrabold text-brand-navy tabular-nums">{formatCurrency(grossProfit)}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-slate-600 font-medium">Less: Recorded Expenses</span>
+          <span className="text-slate-600 font-medium">Less: Operating Expenses (Petty Cash)</span>
           <span className="font-bold text-rose-600 tabular-nums">- {formatCurrency(totalExpenses)}</span>
         </div>
         <div className="flex justify-between text-base pt-3 border-t border-slate-200">
-          <span className="font-extrabold text-slate-900">Net Profit / Loss</span>
+          <span className="font-extrabold text-slate-900">Net Trading Profit / Loss</span>
           <span
             className={`font-extrabold tabular-nums ${
               netProfit >= 0 ? 'text-brand-green' : 'text-rose-600'
@@ -109,6 +119,29 @@ export const ProfitLossPage = () => {
           >
             {formatCurrency(netProfit)}
           </span>
+        </div>
+      </div>
+
+      {/* Stock & Cash Position Card */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-2.5">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+          Stock & Cash Position
+        </p>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-600 font-medium">Total Stock Purchased</span>
+          <span className="font-bold text-slate-900 tabular-nums">{formatCurrency(totalPurchased)}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-600 font-medium">Unsold Inventory Value</span>
+          <span className="font-bold text-brand-navy tabular-nums">{formatCurrency(inventoryValue)}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-600 font-medium">Customer Pending Due</span>
+          <span className="font-bold text-amber-700 tabular-nums">{formatCurrency(custDue)}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-600 font-medium">Supplier Pending Due</span>
+          <span className="font-bold text-rose-600 tabular-nums">{formatCurrency(supDue)}</span>
         </div>
       </div>
 

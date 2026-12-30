@@ -4,6 +4,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, Paths } from 'expo-file-system';
 import { apiRequest } from '../api/client';
+import { showExportReadyDialog } from '../components/ExportReadyModal';
 import {
   escapeHtmlText,
   formatCurrency,
@@ -79,81 +80,85 @@ async function saveFileToPhoneFolder(localFile, cleanName, mimeType) {
 }
 
 function presentPdfActions(pdfFile, cleanName, htmlForPrintFallback = null) {
-  Alert.alert(
-    'PDF Ready',
-    `${cleanName} has been generated.\n\nTap "Save to Phone" to save it in your Downloads/Documents folder so your device can view it anytime.`,
-    [
-      {
-        text: 'Save to Phone',
-        onPress: async () => {
-          try {
-            const dirUri = await saveFileToPhoneFolder(pdfFile, cleanName, 'application/pdf');
-            if (dirUri) {
-              Alert.alert(
-                'PDF Downloaded!',
-                `${cleanName} was saved to your selected phone folder. Open your Files / Downloads app to view it.`
-              );
-            }
-          } catch (err) {
-            await AsyncStorage.removeItem(SAVED_DIR_KEY);
-            Alert.alert('Save Failed', err?.message || 'Could not save PDF to folder.');
-          }
-        },
-      },
-      {
-        text: 'Open / Print',
-        onPress: async () => {
-          try {
-            const canPrev = await pdfFile.canPreview({ mimeType: 'application/pdf' });
-            if (canPrev) {
-              await pdfFile.preview({ mimeType: 'application/pdf', title: cleanName });
-            } else if (htmlForPrintFallback) {
-              await Print.printAsync({ html: htmlForPrintFallback });
-            } else if (await Sharing.isAvailableAsync()) {
-              await Sharing.shareAsync(pdfFile.uri, {
-                mimeType: 'application/pdf',
-                dialogTitle: cleanName,
-                UTI: 'com.adobe.pdf',
-              });
-            }
-          } catch {
-            try {
-              if (htmlForPrintFallback) {
-                await Print.printAsync({ html: htmlForPrintFallback });
-              } else if (await Sharing.isAvailableAsync()) {
-                await Sharing.shareAsync(pdfFile.uri, {
-                  mimeType: 'application/pdf',
-                  dialogTitle: cleanName,
-                  UTI: 'com.adobe.pdf',
-                });
-              }
-            } catch (e) {
-              Alert.alert('Preview Error', e?.message || 'No PDF viewer found on device.');
-            }
-          }
-        },
-      },
-      {
-        text: 'Share',
-        onPress: async () => {
-          try {
-            if (await Sharing.isAvailableAsync()) {
-              await Sharing.shareAsync(pdfFile.uri, {
-                mimeType: 'application/pdf',
-                dialogTitle: cleanName,
-                UTI: 'com.adobe.pdf',
-              });
-            } else {
-              Alert.alert('Unavailable', 'Sharing is not available on this device.');
-            }
-          } catch (err) {
-            Alert.alert('Share Failed', err?.message || 'Could not share PDF.');
-          }
-        },
-      },
-      { text: 'Close', style: 'cancel' },
-    ]
-  );
+  const onSave = async () => {
+    try {
+      const dirUri = await saveFileToPhoneFolder(pdfFile, cleanName, 'application/pdf');
+      if (dirUri) {
+        Alert.alert(
+          'PDF Downloaded!',
+          `${cleanName} was saved to your selected phone folder. Open your Files / Downloads app to view it.`
+        );
+      }
+    } catch (err) {
+      await AsyncStorage.removeItem(SAVED_DIR_KEY);
+      Alert.alert('Save Failed', err?.message || 'Could not save PDF to folder.');
+    }
+  };
+
+  const onOpenPrint = async () => {
+    try {
+      const canPrev = await pdfFile.canPreview({ mimeType: 'application/pdf' });
+      if (canPrev) {
+        await pdfFile.preview({ mimeType: 'application/pdf', title: cleanName });
+      } else if (htmlForPrintFallback) {
+        await Print.printAsync({ html: htmlForPrintFallback });
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(pdfFile.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: cleanName,
+          UTI: 'com.adobe.pdf',
+        });
+      }
+    } catch {
+      try {
+        if (htmlForPrintFallback) {
+          await Print.printAsync({ html: htmlForPrintFallback });
+        } else if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(pdfFile.uri, {
+            mimeType: 'application/pdf',
+            dialogTitle: cleanName,
+            UTI: 'com.adobe.pdf',
+          });
+        }
+      } catch (e) {
+        Alert.alert('Preview Error', e?.message || 'No PDF viewer found on device.');
+      }
+    }
+  };
+
+  const onShare = async () => {
+    try {
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(pdfFile.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: cleanName,
+          UTI: 'com.adobe.pdf',
+        });
+      } else {
+        Alert.alert('Unavailable', 'Sharing is not available on this device.');
+      }
+    } catch (err) {
+      Alert.alert('Share Failed', err?.message || 'Could not share PDF.');
+    }
+  };
+
+  const shown = showExportReadyDialog({
+    kind: 'pdf',
+    title: 'PDF Ready',
+    filename: cleanName,
+    message: 'Tap "Save to Phone" to save it in your Downloads/Documents folder so your device can view it anytime.',
+    onSave,
+    onOpenPrint,
+    onShare,
+  });
+
+  if (!shown) {
+    Alert.alert('PDF Ready', `${cleanName} has been generated.`, [
+      { text: 'Save to Phone', onPress: onSave },
+      { text: 'Open / Print', onPress: onOpenPrint },
+      { text: 'Share', onPress: onShare },
+    ]);
+  }
 }
 
 /**
@@ -226,42 +231,47 @@ export async function exportCsvAndShare(filename, headers, rows) {
   csvFile.create({ overwrite: true });
   await csvFile.write(csvContent);
 
-  Alert.alert(
-    'Excel (CSV) Ready',
-    `${cleanName} has been generated.`,
-    [
-      {
-        text: 'Save to Phone',
-        onPress: async () => {
-          try {
-            const dirUri = await saveFileToPhoneFolder(csvFile, cleanName, 'text/csv');
-            if (dirUri) {
-              Alert.alert('Saved!', `${cleanName} was saved to your selected phone folder.`);
-            }
-          } catch (err) {
-            await AsyncStorage.removeItem(SAVED_DIR_KEY);
-            Alert.alert('Save Failed', err?.message || 'Could not save file to folder.');
-          }
-        },
-      },
-      {
-        text: 'Share',
-        onPress: async () => {
-          try {
-            if (await Sharing.isAvailableAsync()) {
-              await Sharing.shareAsync(csvFile.uri, {
-                mimeType: 'text/csv',
-                dialogTitle: cleanName,
-              });
-            }
-          } catch (err) {
-            Alert.alert('Share Failed', err?.message || 'Could not share CSV.');
-          }
-        },
-      },
+  const onSave = async () => {
+    try {
+      const dirUri = await saveFileToPhoneFolder(csvFile, cleanName, 'text/csv');
+      if (dirUri) {
+        Alert.alert('Saved!', `${cleanName} was saved to your selected phone folder.`);
+      }
+    } catch (err) {
+      await AsyncStorage.removeItem(SAVED_DIR_KEY);
+      Alert.alert('Save Failed', err?.message || 'Could not save file to folder.');
+    }
+  };
+
+  const onShare = async () => {
+    try {
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(csvFile.uri, {
+          mimeType: 'text/csv',
+          dialogTitle: cleanName,
+        });
+      }
+    } catch (err) {
+      Alert.alert('Share Failed', err?.message || 'Could not share CSV.');
+    }
+  };
+
+  const shown = showExportReadyDialog({
+    kind: 'csv',
+    title: 'Excel (CSV) Ready',
+    filename: cleanName,
+    message: 'Tap "Save to Phone" to save this spreadsheet file to your Downloads/Documents folder.',
+    onSave,
+    onShare,
+  });
+
+  if (!shown) {
+    Alert.alert('Excel (CSV) Ready', `${cleanName} has been generated.`, [
+      { text: 'Save to Phone', onPress: onSave },
+      { text: 'Share', onPress: onShare },
       { text: 'Close', style: 'cancel' },
-    ]
-  );
+    ]);
+  }
 
   return csvFile.uri;
 }

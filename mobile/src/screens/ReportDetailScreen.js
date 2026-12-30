@@ -7,10 +7,11 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
-import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react-native';
+import { ArrowLeft, Download, FileSpreadsheet, Calendar, ExternalLink, User } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import {
+  computeTradingProfit,
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
@@ -27,17 +28,20 @@ import {
 const DATE_MODES = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Single', 'Custom'];
 
 export const ReportDetailScreen = ({ route, navigation }) => {
-  const { reportType = 'Sales Report', initialPreset } = route.params || {};
-  const { sales, purchases, expenses, customers, suppliers, payments, showToast } = useApp();
+  const { reportType = 'Sales Report', initialPreset, initialCustomRange } = route.params || {};
+  const { sales, purchases, expenses, items, customers, suppliers, payments, showToast } = useApp();
 
   const [dateMode, setDateMode] = useState(
-    initialPreset === 'Today' || initialPreset === 'This Week' || initialPreset === 'This Month'
+    initialPreset === 'Today' ||
+      initialPreset === 'This Week' ||
+      initialPreset === 'This Month' ||
+      initialPreset === 'Custom'
       ? initialPreset
       : 'All'
   );
   const [singleDate, setSingleDate] = useState(getTodayISO());
-  const [fromDate, setFromDate] = useState('2026-12-01');
-  const [toDate, setToDate] = useState(getTodayISO());
+  const [fromDate, setFromDate] = useState(initialCustomRange?.start || `${getTodayISO().slice(0, 7)}-01`);
+  const [toDate, setToDate] = useState(initialCustomRange?.end || getTodayISO());
   const [busyPdf, setBusyPdf] = useState(false);
 
   const dateBounds = useMemo(() => {
@@ -81,16 +85,26 @@ export const ReportDetailScreen = ({ route, navigation }) => {
     [payments, dateBounds]
   );
 
+  const plStats = useMemo(
+    () => computeTradingProfit(filteredSales, items, filteredExpenses),
+    [filteredSales, items, filteredExpenses]
+  );
+  const periodPurchasesTotal = filteredPurchases.reduce((s, p) => s + Number(p.total || 0), 0);
+  const custPendingTotal = filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0);
+  const supPendingTotal = filteredPurchases.reduce((s, x) => s + Number(x.balance || 0), 0);
+
   const buildRows = () => {
     if (reportType === 'Profit & Loss') {
-      const rev = filteredSales.reduce((a, b) => a + Number(b.total || 0), 0);
-      const cogs = filteredPurchases.reduce((a, b) => a + Number(b.total || 0), 0);
-      const exp = filteredExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
       return [
-        { id: 'r1', left: 'Total Sales Revenue', sub: `${filteredSales.length} invoices`, right: formatCurrency(rev) },
-        { id: 'r2', left: 'Total Purchases (COGS)', sub: `${filteredPurchases.length} bills`, right: `- ${formatCurrency(cogs)}` },
-        { id: 'r3', left: 'Operating Expenses', sub: `${filteredExpenses.length} entries`, right: `- ${formatCurrency(exp)}` },
-        { id: 'r4', left: 'Net Profit / Loss', sub: `Filter: ${dateMode}`, right: formatCurrency(rev - cogs - exp) },
+        { id: 'r1', left: 'Total Sales Revenue', sub: `${filteredSales.length} invoices`, right: formatCurrency(plStats.revenue) },
+        { id: 'r2', left: 'Less: Cost of Sold Items', sub: 'Sold qty × inventory purchase rate', right: `- ${formatCurrency(plStats.soldGoodsCost)}` },
+        { id: 'r3', left: `Gross Trading Profit (${plStats.marginPct}%)`, sub: 'Sales minus cost of sold goods', right: formatCurrency(plStats.grossProfit) },
+        { id: 'r4', left: 'Less: Operating Expenses (Petty Cash)', sub: `${filteredExpenses.length} entries`, right: `- ${formatCurrency(plStats.operatingExpenses)}` },
+        { id: 'r5', left: 'Net Profit / Loss', sub: `Filter: ${dateMode}`, right: formatCurrency(plStats.netProfit) },
+        { id: 'r6', left: 'Total Stock Purchased (Info)', sub: `${filteredPurchases.length} purchase bills`, right: formatCurrency(periodPurchasesTotal) },
+        { id: 'r7', left: 'Unsold Inventory Value (Info)', sub: 'Current stock × purchase rate', right: formatCurrency(plStats.inventoryValue) },
+        { id: 'r8', left: 'Customer Pending Due (Info)', sub: 'To receive in period', right: formatCurrency(custPendingTotal) },
+        { id: 'r9', left: 'Supplier Pending Due (Info)', sub: 'To pay in period', right: formatCurrency(supPendingTotal) },
       ];
     }
     if (reportType === 'Advance Report') {
@@ -105,25 +119,25 @@ export const ReportDetailScreen = ({ route, navigation }) => {
     }
     if (reportType === 'Customer Report') {
       return customers.map((c) => {
-        const due = filteredSales
-          .filter((s) => s.customerId === c.id)
-          .reduce((sum, s) => sum + Number(s.balance || 0), 0);
+        const custSales = filteredSales.filter((s) => s.customerId === c.id);
+        const due = custSales.reduce((sum, s) => sum + Number(s.balance || 0), 0);
         return {
           id: c.id,
+          partyKind: 'Customer',
           left: c.name,
-          sub: `${c.phone} • Adv: ${formatCurrency(c.advanceBalance || 0)}`,
+          sub: `${c.phone}${c.address ? ` • ${c.address}` : ''} • ${custSales.length} invoices`,
           right: `Due: ${formatCurrency(due)}`,
         };
       });
     }
     return suppliers.map((sup) => {
-      const due = filteredPurchases
-        .filter((p) => p.supplierId === sup.id)
-        .reduce((sum, p) => sum + Number(p.balance || 0), 0);
+      const supPurchases = filteredPurchases.filter((p) => p.supplierId === sup.id);
+      const due = supPurchases.reduce((sum, p) => sum + Number(p.balance || 0), 0);
       return {
         id: sup.id,
+        partyKind: 'Supplier',
         left: sup.name,
-        sub: `${sup.phone} • Adv: ${formatCurrency(sup.advancePaid || 0)}`,
+        sub: `${sup.phone}${sup.address ? ` • ${sup.address}` : ''} • ${supPurchases.length} bills`,
         right: `Due: ${formatCurrency(due)}`,
       };
     });
@@ -137,11 +151,8 @@ export const ReportDetailScreen = ({ route, navigation }) => {
         aLabel: 'Total Sales',
         aVal: filteredSales.reduce((s, x) => s + Number(x.total || 0), 0),
         bLabel: 'Received',
-        bVal: filteredSales.reduce(
-          (s, x) => s + Number(x.paidAmount || 0) + Number(x.advanceAdjusted || 0),
-          0
-        ),
-        cLabel: 'Pending',
+        bVal: filteredSales.reduce((s, x) => s + Number(x.paidAmount || 0), 0),
+        cLabel: 'Due',
         cVal: filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0),
       }
     : isPurchase
@@ -173,13 +184,13 @@ export const ReportDetailScreen = ({ route, navigation }) => {
         : [];
 
       if (isSales) {
-        headers = ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Balance', 'Total'];
+        headers = ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Due', 'Total'];
         rows = filteredSales.map((s) => [
           s.invoiceNo,
           formatDate(s.date),
           s.customerName,
           { __html: formatItemsBreakdown(s.items).html },
-          formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0)),
+          formatCurrency(Number(s.paidAmount || 0)),
           formatCurrency(s.balance),
           formatCurrency(s.total),
         ]);
@@ -219,14 +230,14 @@ export const ReportDetailScreen = ({ route, navigation }) => {
       if (isSales) {
         await exportCsvAndShare(
           `Sales_Report_${dateMode}`,
-          ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
+          ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Due', 'Status'],
           filteredSales.map((s) => [
             s.invoiceNo,
             s.date,
             s.customerName,
             formatItemsBreakdown(s.items).text,
             s.total,
-            Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+            Number(s.paidAmount || 0),
             s.balance,
             s.status,
           ])
@@ -367,16 +378,39 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   <Text style={styles.rowMeta}>
                     Paid:{' '}
                     <Text style={{ color: COLORS.greenDark, fontWeight: '800' }}>
-                      {formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0))}
+                      {formatCurrency(Number(s.paidAmount || 0))}
                     </Text>
                   </Text>
                   <Text style={styles.rowMeta}>
-                    Bal:{' '}
+                    Due:{' '}
                     <Text style={{ color: COLORS.roseText, fontWeight: '800' }}>
                       {formatCurrency(s.balance)}
                     </Text>
                   </Text>
                   <Text style={styles.rowTotal}>{formatCurrency(s.total)}</Text>
+                </View>
+                <View style={styles.shortcutRow}>
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('SaleDetail', { saleId: s.id })}
+                    style={styles.shortcutBtn}
+                  >
+                    <ExternalLink size={12} color={COLORS.navy} />
+                    <Text style={styles.shortcutTxt}>View Bill</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      navigation.navigate('Parties', {
+                        kind: 'Customer',
+                        initialPartyId: s.customerId,
+                      })
+                    }
+                    style={[styles.shortcutBtn, styles.shortcutBtnGreen]}
+                  >
+                    <User size={12} color={COLORS.greenDark} />
+                    <Text style={[styles.shortcutTxt, { color: COLORS.greenDark }]}>
+                      Customer Profile
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             ))}
@@ -415,6 +449,29 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   </Text>
                   <Text style={styles.rowTotal}>{formatCurrency(p.total)}</Text>
                 </View>
+                <View style={styles.shortcutRow}>
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('PurchaseDetail', { purchaseId: p.id })}
+                    style={styles.shortcutBtn}
+                  >
+                    <ExternalLink size={12} color={COLORS.navy} />
+                    <Text style={styles.shortcutTxt}>View Bill</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      navigation.navigate('Parties', {
+                        kind: 'Supplier',
+                        initialPartyId: p.supplierId,
+                      })
+                    }
+                    style={[styles.shortcutBtn, styles.shortcutBtnGreen]}
+                  >
+                    <User size={12} color={COLORS.greenDark} />
+                    <Text style={[styles.shortcutTxt, { color: COLORS.greenDark }]}>
+                      Supplier Profile
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             ))}
             {filteredPurchases.length === 0 && (
@@ -426,15 +483,39 @@ export const ReportDetailScreen = ({ route, navigation }) => {
         {/* Other Report Types */}
         {!isSales && !isPurchase && (
           <View style={styles.listCard}>
-            {buildRows().map((r, idx) => (
-              <View key={r.id} style={[styles.otherRow, idx > 0 && styles.divider]}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.otherTitle}>{r.left}</Text>
-                  <Text style={styles.otherSub}>{r.sub}</Text>
+            {buildRows().map((r, idx) =>
+              r.partyKind ? (
+                <TouchableOpacity
+                  key={r.id}
+                  onPress={() =>
+                    navigation.navigate('Parties', {
+                      kind: r.partyKind,
+                      initialPartyId: r.id,
+                    })
+                  }
+                  style={[styles.otherRow, idx > 0 && styles.divider]}
+                >
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={[styles.otherTitle, { color: COLORS.navy }]}>{r.left}</Text>
+                    <Text style={styles.otherSub}>{r.sub}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={styles.otherVal}>{r.right}</Text>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: COLORS.greenDark }}>
+                      Open Profile →
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ) : (
+                <View key={r.id} style={[styles.otherRow, idx > 0 && styles.divider]}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.otherTitle}>{r.left}</Text>
+                    <Text style={styles.otherSub}>{r.sub}</Text>
+                  </View>
+                  <Text style={styles.otherVal}>{r.right}</Text>
                 </View>
-                <Text style={styles.otherVal}>{r.right}</Text>
-              </View>
-            ))}
+              )
+            )}
           </View>
         )}
       </ScrollView>
@@ -534,6 +615,30 @@ const styles = StyleSheet.create({
   rowBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 },
   rowMeta: { fontSize: 11.5, color: COLORS.textMuted },
   rowTotal: { fontSize: 12.5, fontWeight: '800', color: COLORS.text },
+  shortcutRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 3,
+  },
+  shortcutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.blueSoftBg,
+    borderWidth: 1,
+    borderColor: COLORS.blueSoftBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  shortcutBtnGreen: {
+    backgroundColor: COLORS.greenSoftBg,
+    borderColor: COLORS.greenSoftBorder,
+  },
+  shortcutTxt: { fontSize: 11, fontWeight: '700', color: COLORS.navy },
   otherRow: {
     padding: 13,
     flexDirection: 'row',

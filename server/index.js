@@ -1610,8 +1610,21 @@ app.delete('/api/payments/:id', authMiddleware, async (req, res) => {
 // --- Account Ledger ---
 app.post('/api/account-entries', authMiddleware, async (req, res) => {
   try {
-    const e = req.body;
+    const e = req.body || {};
+    const personName = String(e.personName || '').trim();
+    if (!personName) {
+      return res.status(400).json({ error: 'Person name is required' });
+    }
     const id = e.id || `acc-${Date.now()}`;
+    const dupCheck = await pool.query(
+      `SELECT id FROM account_entries WHERE LOWER(TRIM(person_name)) = LOWER(TRIM($1)) AND id <> $2 LIMIT 1`,
+      [personName, id]
+    );
+    if (dupCheck.rows.length > 0) {
+      return res
+        .status(400)
+        .json({ error: 'A record with this name has already been saved. Please use another name.' });
+    }
     const { rows } = await pool.query(
       `INSERT INTO account_entries (id, person_name, phone, address, date, amount_taken, notes, payments)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
@@ -1619,7 +1632,7 @@ app.post('/api/account-entries', authMiddleware, async (req, res) => {
        RETURNING *`,
       [
         id,
-        e.personName,
+        personName,
         e.phone || '',
         e.address || '',
         e.date,

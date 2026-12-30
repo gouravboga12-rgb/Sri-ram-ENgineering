@@ -26,6 +26,7 @@ import { AppProvider, useApp } from './src/context/AppContext';
 import { COLORS } from './src/theme/colors';
 import { AppHeader } from './src/components/AppHeader';
 import { ToastBanner } from './src/components/ToastBanner';
+import { ExportReadyModal } from './src/components/ExportReadyModal';
 import { ChangePasswordModal } from './src/components/ChangePasswordModal';
 import { SaleFormModal } from './src/components/SaleFormModal';
 import { PurchaseFormModal } from './src/components/PurchaseFormModal';
@@ -328,6 +329,7 @@ const MainApp = () => {
         onClose={() => setChangePwdOpen(false)}
       />
       <ToastBanner />
+      <ExportReadyModal />
     </SafeAreaView>
   );
 };

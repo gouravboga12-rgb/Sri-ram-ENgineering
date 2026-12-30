@@ -16,12 +16,17 @@ import {
   Check,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, isWithinDatePreset } from '../../utils/formatters';
+import { computeTradingProfit, formatCurrency, isWithinDatePreset } from '../../utils/formatters';
 import { downloadCSV, printCurrentView } from '../../utils/exportUtils';
 import { ReportDetailPage } from './ReportDetailPage';
 
-export const ReportsPage = () => {
-  const { sales, purchases, expenses, customers, suppliers, payments, showToast } = useApp();
+export const ReportsPage = ({
+  onOpenSaleDetail,
+  onOpenPurchaseDetail,
+  onOpenCustomerProfile,
+  onOpenSupplierProfile,
+}) => {
+  const { sales, purchases, expenses, items, customers, suppliers, payments, showToast } = useApp();
   const [preset, setPreset] = useState('This Month');
   const [customRange, setCustomRange] = useState({ start: '2026-12-01', end: '2026-12-31' });
   const [activeReport, setActiveReport] = useState(null);
@@ -39,23 +44,27 @@ export const ReportsPage = () => {
     [expenses, preset, customRange]
   );
 
-  const totalSales = filteredSales.reduce((s, x) => s + Number(x.total || 0), 0);
   const totalPurchases = filteredPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
-  const totalExp = filteredExpenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const netProfit = totalSales - totalPurchases - totalExp;
+  const {
+    revenue: totalSales,
+    soldGoodsCost,
+    grossProfit,
+    operatingExpenses: totalExp,
+    netProfit,
+    inventoryValue,
+  } = computeTradingProfit(filteredSales, items, filteredExpenses);
   const pendingAmt = filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0);
 
   const exportSalesCSV = () => {
     downloadCSV(
       `Sales_Report_${preset.replace(/\s+/g, '_')}`,
-      ['Invoice No', 'Date', 'Customer', 'Total', 'Advance Adjusted', 'Paid', 'Balance', 'Status'],
+      ['Invoice No', 'Date', 'Customer', 'Total', 'Paid', 'Due', 'Status'],
       filteredSales.map((s) => [
         s.invoiceNo,
         s.date,
         s.customerName,
         s.total,
-        s.advanceAdjusted,
-        s.paidAmount,
+        Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
         s.balance,
         s.status,
       ])
@@ -86,10 +95,13 @@ export const ReportsPage = () => {
       `Profit_Loss_${preset.replace(/\s+/g, '_')}`,
       ['Metric', 'Amount (INR)'],
       [
-        ['Total Sales', totalSales],
-        ['Total Purchases (COGS)', totalPurchases],
-        ['Operating Expenses', totalExp],
-        ['Net Profit / Loss', netProfit],
+        ['Total Sales Revenue', totalSales],
+        ['Cost of Sold Goods', soldGoodsCost],
+        ['Gross Profit', grossProfit],
+        ['Operating Expenses (Petty Cash)', totalExp],
+        ['Net Trading Profit / Loss', netProfit],
+        ['Total Stock Purchased', totalPurchases],
+        ['Unsold Inventory Value', inventoryValue],
       ]
     );
     showToast('Profit & Loss Report exported');
@@ -157,14 +169,20 @@ export const ReportsPage = () => {
       <ReportDetailPage
         reportType={activeReport}
         preset={preset}
+        customRange={customRange}
         sales={sales}
         purchases={purchases}
         expenses={expenses}
+        items={items}
         customers={customers}
         suppliers={suppliers}
         payments={payments}
         onBack={() => setActiveReport(null)}
         onShowToast={showToast}
+        onOpenSaleDetail={onOpenSaleDetail}
+        onOpenPurchaseDetail={onOpenPurchaseDetail}
+        onOpenCustomerProfile={onOpenCustomerProfile}
+        onOpenSupplierProfile={onOpenSupplierProfile}
       />
     );
   }
@@ -180,13 +198,6 @@ export const ReportsPage = () => {
             <p className="text-[11px] text-blue-100">View, analyse and download reports</p>
           </div>
         </div>
-        <button
-          onClick={() => printCurrentView('Sri_Rama_Business_Report')}
-          className="px-3 py-1.5 rounded-xl bg-white text-brand-navy text-xs font-extrabold flex items-center gap-1 shadow-sm"
-        >
-          <Download className="w-3.5 h-3.5 text-[#3B871A]" />
-          Export
-        </button>
       </div>
 
       {/* Time Range Pills */}
@@ -253,7 +264,7 @@ export const ReportsPage = () => {
 
         <div className="p-2.5 rounded-xl bg-[#FDECEC] border border-[#F5C6C6]">
           <Hourglass className="w-4 h-4 text-rose-600 mb-1" />
-          <p className="text-[10px] font-semibold text-slate-600 truncate">Pending</p>
+          <p className="text-[10px] font-semibold text-slate-600 truncate">Pending Due</p>
           <p className="text-xs sm:text-sm font-extrabold text-rose-700 tabular-nums truncate">
             {formatCurrency(pendingAmt)}
           </p>
@@ -269,24 +280,7 @@ export const ReportsPage = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {reportCards.map((card) => {
             const Icon = card.icon;
-            if (activeReport) {
-    return (
-      <ReportDetailPage
-        reportType={activeReport}
-        preset={preset}
-        sales={sales}
-        purchases={purchases}
-        expenses={expenses}
-        customers={customers}
-        suppliers={suppliers}
-        payments={payments}
-        onBack={() => setActiveReport(null)}
-        onShowToast={showToast}
-      />
-    );
-  }
-
-  return (
+            return (
               <button
                 key={card.title}
                 onClick={card.action}

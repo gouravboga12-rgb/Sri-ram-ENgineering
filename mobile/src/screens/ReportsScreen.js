@@ -18,11 +18,14 @@ import {
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import {
+  computeTradingProfit,
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
+  getTodayISO,
   isWithinDatePreset,
 } from '../utils/formatters';
+import { DateField } from '../components/DateField';
 import {
   buildTableReportHtml,
   exportCsvAndShare,
@@ -30,41 +33,45 @@ import {
 } from '../utils/mobileExport';
 
 export const ReportsScreen = ({ navigation }) => {
-  const { sales, purchases, expenses, customers, suppliers } = useApp();
+  const { sales, purchases, expenses, items, customers, suppliers } = useApp();
+  const todayStr = getTodayISO();
   const [preset, setPreset] = useState('This Month');
+  const [customRange, setCustomRange] = useState({
+    start: `${todayStr.slice(0, 7)}-01`,
+    end: todayStr,
+  });
   const [exporting, setExporting] = useState(false);
 
   const filteredSales = useMemo(
-    () => sales.filter((s) => isWithinDatePreset(s.date, preset)),
-    [sales, preset]
+    () => sales.filter((s) => isWithinDatePreset(s.date, preset, customRange)),
+    [sales, preset, customRange]
   );
   const filteredPurchases = useMemo(
-    () => purchases.filter((p) => isWithinDatePreset(p.date, preset)),
-    [purchases, preset]
+    () => purchases.filter((p) => isWithinDatePreset(p.date, preset, customRange)),
+    [purchases, preset, customRange]
   );
   const filteredExpenses = useMemo(
-    () => expenses.filter((e) => isWithinDatePreset(e.date, preset)),
-    [expenses, preset]
+    () => expenses.filter((e) => isWithinDatePreset(e.date, preset, customRange)),
+    [expenses, preset, customRange]
   );
 
   const totalSales = filteredSales.reduce((s, x) => s + Number(x.total || 0), 0);
   const totalPurchases = filteredPurchases.reduce((s, x) => s + Number(x.total || 0), 0);
-  const totalExp = filteredExpenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const netProfit = totalSales - totalPurchases - totalExp;
+  const { netProfit } = computeTradingProfit(filteredSales, items, filteredExpenses);
   const pendingAmt = filteredSales.reduce((s, x) => s + Number(x.balance || 0), 0);
 
   const exportSalesCsv = async () => {
     try {
       await exportCsvAndShare(
         `Sales_Report_${preset.replace(/\s+/g, '_')}`,
-        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Due', 'Status'],
         filteredSales.map((s) => [
           s.invoiceNo,
           s.date,
           s.customerName,
           formatItemsBreakdown(s.items).text,
           s.total,
-          Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
+          Number(s.paidAmount || 0),
           s.balance,
           s.status,
         ])
@@ -99,10 +106,7 @@ export const ReportsScreen = ({ navigation }) => {
     if (exporting) return;
     try {
       setExporting(true);
-      const received = filteredSales.reduce(
-        (a, s) => a + Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
-        0
-      );
+      const received = filteredSales.reduce((a, s) => a + Number(s.paidAmount || 0), 0);
       const balance = filteredSales.reduce((a, s) => a + Number(s.balance || 0), 0);
       const html = buildTableReportHtml({
         title: 'Sales Report',
@@ -110,15 +114,15 @@ export const ReportsScreen = ({ navigation }) => {
         summaryCards: [
           { label: 'Total Sales', value: formatCurrency(totalSales) },
           { label: 'Received', value: formatCurrency(received) },
-          { label: 'Pending', value: formatCurrency(balance) },
+          { label: 'Due', value: formatCurrency(balance) },
         ],
-        headers: ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Balance', 'Total'],
+        headers: ['Invoice', 'Date', 'Customer', 'Items & Breakdown', 'Paid', 'Due', 'Total'],
         rows: filteredSales.map((s) => [
           s.invoiceNo,
           formatDate(s.date),
           s.customerName,
           { __html: formatItemsBreakdown(s.items).html },
-          formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0)),
+          formatCurrency(Number(s.paidAmount || 0)),
           formatCurrency(s.balance),
           formatCurrency(s.total),
         ]),
@@ -223,24 +227,16 @@ export const ReportsScreen = ({ navigation }) => {
       <View style={styles.banner}>
         <View style={styles.bannerLeft}>
           <BarChart3 size={22} color="#FFFFFF" />
-          <View>
-            <Text style={styles.bannerTitle}>Reports</Text>
-            <Text style={styles.bannerSub}>View, analyse & download reports</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.bannerTitle} numberOfLines={1}>Reports</Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>View, analyse & download reports</Text>
           </View>
         </View>
-        <TouchableOpacity
-          onPress={() => exportSummaryPdf()}
-          disabled={exporting}
-          style={styles.expBtn}
-        >
-          <Download size={14} color={COLORS.greenActive} />
-          <Text style={styles.expBtnTxt}>{exporting ? '...' : 'Export'}</Text>
-        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.pillsRow}>
-          {['Today', 'This Week', 'This Month', 'This Year'].map((p) => {
+          {['Today', 'This Week', 'This Month', 'This Year', 'Custom'].map((p) => {
             const active = preset === p;
             return (
               <TouchableOpacity
@@ -248,11 +244,29 @@ export const ReportsScreen = ({ navigation }) => {
                 onPress={() => setPreset(p)}
                 style={[styles.pill, active && styles.pillActive]}
               >
-                <Text style={[styles.pillTxt, active && styles.pillTxtActive]}>{p}</Text>
+                <Text style={[styles.pillTxt, active && styles.pillTxtActive]} numberOfLines={1}>
+                  {p}
+                </Text>
               </TouchableOpacity>
             );
           })}
         </View>
+
+        {preset === 'Custom' && (
+          <View style={styles.dateBox}>
+            <DateField
+              value={customRange.start}
+              onChange={(d) => setCustomRange((r) => ({ ...r, start: d }))}
+              style={{ flex: 1 }}
+            />
+            <Text style={styles.dateTo}>to</Text>
+            <DateField
+              value={customRange.end}
+              onChange={(d) => setCustomRange((r) => ({ ...r, end: d }))}
+              style={{ flex: 1 }}
+            />
+          </View>
+        )}
 
         <View style={styles.kpiGrid}>
           <View style={[styles.kpiCard, { backgroundColor: COLORS.blueSoftBg, borderColor: COLORS.blueSoftBorder }]}>
@@ -272,7 +286,7 @@ export const ReportsScreen = ({ navigation }) => {
           </View>
           <View style={[styles.kpiCard, { backgroundColor: COLORS.roseSoftBg, borderColor: COLORS.roseSoftBorder }]}>
             <Hourglass size={16} color={COLORS.roseText} />
-            <Text style={styles.kpiLbl}>Pending</Text>
+            <Text style={styles.kpiLbl}>Pending Due</Text>
             <Text style={[styles.kpiVal, { color: COLORS.roseText }]}>{formatCurrency(pendingAmt)}</Text>
           </View>
         </View>
@@ -285,7 +299,11 @@ export const ReportsScreen = ({ navigation }) => {
               <TouchableOpacity
                 key={c.title}
                 onPress={() =>
-                  navigation.navigate('ReportDetail', { reportType: c.title, initialPreset: preset })
+                  navigation.navigate('ReportDetail', {
+                    reportType: c.title,
+                    initialPreset: preset,
+                    initialCustomRange: customRange,
+                  })
                 }
                 style={[styles.repCard, { backgroundColor: c.bg, borderColor: c.border }]}
               >
@@ -369,6 +387,17 @@ const styles = StyleSheet.create({
   pillActive: { backgroundColor: COLORS.greenActive, borderColor: COLORS.greenActive },
   pillTxt: { fontSize: 10.5, fontWeight: '700', color: COLORS.text },
   pillTxtActive: { color: '#FFFFFF' },
+  dateBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  dateTo: { fontSize: 11.5, color: COLORS.textMuted, fontWeight: '600' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   kpiCard: { width: '48.8%', borderRadius: 12, borderWidth: 1, padding: 10 },
   kpiLbl: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { ArrowLeft, Download, FileSpreadsheet, Calendar } from 'lucide-react';
+import { ArrowLeft, Download, FileSpreadsheet, Calendar, Receipt, User, Truck, ChevronRight } from 'lucide-react';
 import {
+  computeTradingProfit,
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
@@ -12,23 +13,32 @@ import { StatusBadge } from '../common/StatusBadge';
 export const ReportDetailPage = ({
   reportType,
   preset: initialPreset,
+  customRange: initialCustomRange,
   sales,
   purchases,
   expenses,
+  items = [],
   customers,
   suppliers,
   payments,
   onBack,
   onShowToast,
+  onOpenSaleDetail,
+  onOpenPurchaseDetail,
+  onOpenCustomerProfile,
+  onOpenSupplierProfile,
 }) => {
   const [dateMode, setDateMode] = useState(
-    initialPreset === 'Today' || initialPreset === 'This Week' || initialPreset === 'This Month'
+    initialPreset === 'Today' ||
+      initialPreset === 'This Week' ||
+      initialPreset === 'This Month' ||
+      initialPreset === 'Custom'
       ? initialPreset
       : 'All'
   );
   const [singleDate, setSingleDate] = useState(getTodayISO());
-  const [fromDate, setFromDate] = useState('2026-12-01');
-  const [toDate, setToDate] = useState(getTodayISO());
+  const [fromDate, setFromDate] = useState(initialCustomRange?.start || '2026-12-01');
+  const [toDate, setToDate] = useState(initialCustomRange?.end || getTodayISO());
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const reportRef = useRef(null);
 
@@ -93,7 +103,7 @@ export const ReportDetailPage = ({
     if (reportType === 'Sales Report') {
       downloadCSV(
         `Sales_Report_${dateMode}`,
-        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Balance', 'Status'],
+        ['Invoice No', 'Date', 'Customer', 'Items Breakdown', 'Total', 'Paid', 'Due', 'Status'],
         filteredSales.map((s) => [
           s.invoiceNo,
           s.date,
@@ -132,14 +142,20 @@ export const ReportDetailPage = ({
 
   const buildRows = () => {
     if (reportType === 'Profit & Loss') {
-      const rev = filteredSales.reduce((a, b) => a + Number(b.total || 0), 0);
-      const cogs = filteredPurchases.reduce((a, b) => a + Number(b.total || 0), 0);
-      const exp = filteredExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+      const pl = computeTradingProfit(filteredSales, items, filteredExpenses);
+      const totalPurchased = filteredPurchases.reduce((a, b) => a + Number(b.total || 0), 0);
+      const custDue = filteredSales.reduce((a, b) => a + Number(b.balance || 0), 0);
+      const supDue = filteredPurchases.reduce((a, b) => a + Number(b.balance || 0), 0);
       return [
-        { id: 'r1', left: 'Total Sales Revenue', sub: `${filteredSales.length} invoices`, right: formatCurrency(rev) },
-        { id: 'r2', left: 'Total Purchases (COGS)', sub: `${filteredPurchases.length} bills`, right: `- ${formatCurrency(cogs)}` },
-        { id: 'r3', left: 'Operating Expenses', sub: `${filteredExpenses.length} entries`, right: `- ${formatCurrency(exp)}` },
-        { id: 'r4', left: 'Net Profit / Loss', sub: `Filter: ${dateMode}`, right: formatCurrency(rev - cogs - exp) },
+        { id: 'r1', left: 'Total Sales Revenue', sub: `${filteredSales.length} invoices`, right: formatCurrency(pl.revenue) },
+        { id: 'r2', left: 'Less: Cost of Sold Goods', sub: 'Qty sold × inventory purchase rate', right: `- ${formatCurrency(pl.soldGoodsCost)}` },
+        { id: 'r3', left: 'Gross Profit', sub: `Margin: ${pl.marginPct.toFixed(1)}%`, right: formatCurrency(pl.grossProfit), highlight: true },
+        { id: 'r4', left: 'Less: Operating Expenses (Petty Cash)', sub: `${filteredExpenses.length} entries`, right: `- ${formatCurrency(pl.operatingExpenses)}` },
+        { id: 'r5', left: 'Net Trading Profit / Loss', sub: `Filter: ${dateMode}`, right: formatCurrency(pl.netProfit), highlight: true, profit: pl.netProfit },
+        { id: 'r6', left: 'Total Stock Purchased', sub: `${filteredPurchases.length} supplier bills (Stock & Cash Position)`, right: formatCurrency(totalPurchased) },
+        { id: 'r7', left: 'Unsold Inventory Value', sub: 'Current shelf stock at purchase rate', right: formatCurrency(pl.inventoryValue) },
+        { id: 'r8', left: 'Customer Pending Due', sub: 'Receivable in this period', right: formatCurrency(custDue) },
+        { id: 'r9', left: 'Supplier Pending Due', sub: 'Payable in this period', right: formatCurrency(supDue) },
       ];
     }
     if (reportType === 'Advance Report') {
@@ -160,8 +176,9 @@ export const ReportDetailPage = ({
         return {
           id: c.id,
           left: c.name,
-          sub: `${c.phone} • Adv: ${formatCurrency(c.advanceBalance || 0)}`,
+          sub: c.phone || 'Customer',
           right: `Due: ${formatCurrency(due)}`,
+          onClick: onOpenCustomerProfile ? () => onOpenCustomerProfile(c.id) : undefined,
         };
       });
     }
@@ -174,6 +191,7 @@ export const ReportDetailPage = ({
         left: sup.name,
         sub: `${sup.phone} • Adv: ${formatCurrency(sup.advancePaid || 0)}`,
         right: `Due: ${formatCurrency(due)}`,
+        onClick: onOpenSupplierProfile ? () => onOpenSupplierProfile(sup.id) : undefined,
       };
     });
   };
@@ -324,7 +342,7 @@ export const ReportDetailPage = ({
       {isSales && (
         <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 print-area">
           {filteredSales.map((s) => (
-            <div key={s.id} className="p-3 space-y-1">
+            <div key={s.id} className="p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-brand-navy">
                   {s.invoiceNo} • {s.customerName}
@@ -334,15 +352,37 @@ export const ReportDetailPage = ({
               <p className="text-[11px] text-slate-500">
                 {formatDate(s.date)} • {formatItemsBreakdown(s.items).text}
               </p>
-              <div className="flex items-center justify-between text-xs pt-1 tabular-nums">
+              <div className="flex items-center justify-between text-xs pt-0.5 tabular-nums">
                 <span className="text-slate-600">
-                  Paid: <strong className="text-[#266A15]">{formatCurrency(s.paidAmount + s.advanceAdjusted)}</strong>
+                  Paid: <strong className="text-[#266A15]">{formatCurrency(Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0))}</strong>
                 </span>
                 <span className="text-slate-600">
-                  Bal: <strong className="text-rose-600">{formatCurrency(s.balance)}</strong>
+                  Due: <strong className="text-rose-600">{formatCurrency(s.balance)}</strong>
                 </span>
                 <span className="font-extrabold text-slate-900">{formatCurrency(s.total)}</span>
               </div>
+              {(onOpenSaleDetail || onOpenCustomerProfile) && (
+                <div className="flex items-center gap-2 pt-1 no-print">
+                  {onOpenSaleDetail && (
+                    <button
+                      onClick={() => onOpenSaleDetail(s.id)}
+                      className="px-2.5 py-1 rounded-lg bg-[#E8F2FC] border border-[#C6DCF4] text-brand-navy text-[11px] font-bold flex items-center gap-1 hover:brightness-95 transition"
+                    >
+                      <Receipt className="w-3 h-3" />
+                      View Bill
+                    </button>
+                  )}
+                  {onOpenCustomerProfile && s.customerId && (
+                    <button
+                      onClick={() => onOpenCustomerProfile(s.customerId)}
+                      className="px-2.5 py-1 rounded-lg bg-[#EAF6E6] border border-[#CBE7C3] text-[#266A15] text-[11px] font-bold flex items-center gap-1 hover:brightness-95 transition"
+                    >
+                      <User className="w-3 h-3" />
+                      Customer Profile
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
           {filteredSales.length === 0 && (
@@ -355,7 +395,7 @@ export const ReportDetailPage = ({
       {isPurchase && (
         <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 print-area">
           {filteredPurchases.map((p) => (
-            <div key={p.id} className="p-3 space-y-1">
+            <div key={p.id} className="p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-brand-navy">
                   {p.billNo} • {p.supplierName}
@@ -365,15 +405,37 @@ export const ReportDetailPage = ({
               <p className="text-[11px] text-slate-500">
                 {formatDate(p.date)} • {formatItemsBreakdown(p.items).text}
               </p>
-              <div className="flex items-center justify-between text-xs pt-1 tabular-nums">
+              <div className="flex items-center justify-between text-xs pt-0.5 tabular-nums">
                 <span className="text-slate-600">
-                  Paid: <strong className="text-[#266A15]">{formatCurrency(p.paidAmount + p.advanceAdjusted)}</strong>
+                  Paid: <strong className="text-[#266A15]">{formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0))}</strong>
                 </span>
                 <span className="text-slate-600">
-                  Bal: <strong className="text-rose-600">{formatCurrency(p.balance)}</strong>
+                  Due: <strong className="text-rose-600">{formatCurrency(p.balance)}</strong>
                 </span>
                 <span className="font-extrabold text-slate-900">{formatCurrency(p.total)}</span>
               </div>
+              {(onOpenPurchaseDetail || onOpenSupplierProfile) && (
+                <div className="flex items-center gap-2 pt-1 no-print">
+                  {onOpenPurchaseDetail && (
+                    <button
+                      onClick={() => onOpenPurchaseDetail(p.id)}
+                      className="px-2.5 py-1 rounded-lg bg-[#E8F2FC] border border-[#C6DCF4] text-brand-navy text-[11px] font-bold flex items-center gap-1 hover:brightness-95 transition"
+                    >
+                      <Receipt className="w-3 h-3" />
+                      View Bill
+                    </button>
+                  )}
+                  {onOpenSupplierProfile && p.supplierId && (
+                    <button
+                      onClick={() => onOpenSupplierProfile(p.supplierId)}
+                      className="px-2.5 py-1 rounded-lg bg-[#FFF6E5] border border-[#F3DFB4] text-amber-800 text-[11px] font-bold flex items-center gap-1 hover:brightness-95 transition"
+                    >
+                      <Truck className="w-3 h-3" />
+                      Supplier Profile
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
           {filteredPurchases.length === 0 && (
@@ -387,17 +449,39 @@ export const ReportDetailPage = ({
       {/* Other Report Types */}
       {!isSales && !isPurchase && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 print-area">
-          {buildRows().map((r) => (
-            <div key={r.id} className="p-3.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{r.left}</p>
-                <p className="text-[11px] text-slate-500 truncate">{r.sub}</p>
-              </div>
-              <span className="text-xs sm:text-sm font-extrabold text-brand-navy tabular-nums shrink-0">
-                {r.right}
-              </span>
-            </div>
-          ))}
+          {buildRows().map((r) => {
+            const Wrapper = r.onClick ? 'button' : 'div';
+            return (
+              <Wrapper
+                key={r.id}
+                onClick={r.onClick}
+                className={`w-full text-left p-3.5 flex items-center justify-between gap-2 ${
+                  r.onClick ? 'hover:bg-slate-50 transition cursor-pointer' : ''
+                } ${r.highlight ? 'bg-slate-50/80' : ''}`}
+              >
+                <div className="min-w-0">
+                  <p className={`text-xs sm:text-sm truncate ${r.highlight ? 'font-extrabold text-brand-navy' : 'font-bold text-slate-900'}`}>
+                    {r.left}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{r.sub}</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-xs sm:text-sm font-extrabold tabular-nums ${
+                      typeof r.profit === 'number'
+                        ? r.profit >= 0
+                          ? 'text-[#266A15]'
+                          : 'text-rose-600'
+                        : 'text-brand-navy'
+                    }`}
+                  >
+                    {r.right}
+                  </span>
+                  {r.onClick && <ChevronRight className="w-4 h-4 text-slate-400 no-print" />}
+                </div>
+              </Wrapper>
+            );
+          })}
         </div>
       )}
       </div>

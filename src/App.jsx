@@ -36,6 +36,7 @@ const MainRouter = () => {
   const [selectedSaleId, setSelectedSaleId] = useState(null);
   const [selectedPurchaseId, setSelectedPurchaseId] = useState(null);
   const [selectedSupplierLedgerId, setSelectedSupplierLedgerId] = useState(null);
+  const [selectedCustomerLedgerId, setSelectedCustomerLedgerId] = useState(null);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
 
   if (!isAuthenticated) {
@@ -110,11 +111,36 @@ const MainRouter = () => {
           />
         );
       case 'reports':
-        return <ReportsPage />;
+        return (
+          <ReportsPage
+            onOpenSaleDetail={(id) => {
+              setSelectedSaleId(id);
+              setRoute('sales');
+            }}
+            onOpenPurchaseDetail={(id) => {
+              setSelectedPurchaseId(id);
+              setRoute('purchases');
+            }}
+            onOpenCustomerProfile={(custId) => {
+              setSelectedCustomerLedgerId(custId);
+              setRoute('customers');
+            }}
+            onOpenSupplierProfile={(supId) => {
+              setSelectedSupplierLedgerId(supId);
+              setRoute('suppliers');
+            }}
+          />
+        );
       case 'more':
         return <MoreHub onNavigate={setRoute} />;
       case 'customers':
-        return <PartiesPage kind="Customer" />;
+        return (
+          <PartiesPage
+            kind="Customer"
+            initialPartyId={selectedCustomerLedgerId}
+            onClearInitialParty={() => setSelectedCustomerLedgerId(null)}
+          />
+        );
       case 'suppliers':
         return (
           <PartiesPage

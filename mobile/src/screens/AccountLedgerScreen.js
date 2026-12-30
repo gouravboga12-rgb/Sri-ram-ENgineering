@@ -17,6 +17,8 @@ import {
   IndianRupee,
   History,
   Trash2,
+  Edit3,
+  Download,
   ArrowLeft,
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
@@ -24,6 +26,7 @@ import { COLORS } from '../theme/colors';
 import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
 import { confirmAction } from '../utils/confirmAction';
 import { DateField } from '../components/DateField';
+import { buildTableReportHtml, exportHtmlToPdfAndShare } from '../utils/mobileExport';
 
 const PAY_MODES = ['Cash', 'UPI / PhonePe', 'Bank Transfer'];
 
@@ -39,7 +42,9 @@ export const AccountLedgerScreen = ({ navigation }) => {
   const [search, setSearch] = useState('');
   const [view, setView] = useState('list'); // 'list' | 'add' | 'pay' | 'ledger'
   const [selectedId, setSelectedId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [busyPdf, setBusyPdf] = useState(false);
 
   const [entryForm, setEntryForm] = useState({
     personName: '',
@@ -73,28 +78,110 @@ export const AccountLedgerScreen = ({ navigation }) => {
 
   const selectedEntry = accountEntries.find((e) => e.id === selectedId) || null;
 
+  const resetEntryForm = () => {
+    setEditingId(null);
+    setEntryForm({
+      personName: '',
+      amountTaken: '',
+      date: getTodayISO(),
+      phone: '',
+      address: '',
+      notes: '',
+    });
+  };
+
+  const openAddForm = () => {
+    resetEntryForm();
+    setView('add');
+  };
+
+  const openEditForm = (entry) => {
+    setEditingId(entry.id);
+    setEntryForm({
+      personName: entry.personName || '',
+      amountTaken: String(entry.amountTaken ?? ''),
+      date: entry.date || getTodayISO(),
+      phone: entry.phone || '',
+      address: entry.address || '',
+      notes: entry.notes || '',
+    });
+    setView('add');
+  };
+
+  const handleExportPdf = async (entry) => {
+    if (!entry || busyPdf) return;
+    try {
+      setBusyPdf(true);
+      const paid = getPaidTotal(entry);
+      const remaining = Math.max(0, Number(entry.amountTaken || 0) - paid);
+      const status = remaining === 0 ? 'Settled' : 'Active';
+      const subtitleParts = [`Date Taken: ${formatDate(entry.date)}`];
+      if (entry.phone) subtitleParts.push(entry.phone);
+      if (entry.address) subtitleParts.push(entry.address);
+      const html = buildTableReportHtml({
+        title: `Account Ledger — ${entry.personName}`,
+        subtitle: subtitleParts.join(' • '),
+        summaryCards: [
+          { label: 'Amount Taken', value: formatCurrency(entry.amountTaken) },
+          { label: 'Total Paid', value: formatCurrency(paid) },
+          { label: 'Remaining', value: formatCurrency(remaining) },
+          { label: 'Status', value: status },
+        ],
+        headers: ['Date', 'Mode', 'Notes', 'Amount'],
+        rows:
+          (entry.payments || []).length > 0
+            ? (entry.payments || []).map((p) => [
+                formatDate(p.date),
+                p.mode || 'Cash',
+                p.notes || '-',
+                formatCurrency(p.amount),
+              ])
+            : [['-', '-', 'No installment payments recorded yet.', formatCurrency(0)]],
+      });
+      await exportHtmlToPdfAndShare(html, `Account_Ledger_${entry.personName}.pdf`);
+    } catch (err) {
+      Alert.alert('PDF Error', err?.message || 'Could not generate account ledger PDF');
+    } finally {
+      setBusyPdf(false);
+    }
+  };
+
   const handleCreateEntry = async () => {
-    if (!entryForm.personName.trim() || !(Number(entryForm.amountTaken) > 0)) {
+    const trimmedName = entryForm.personName.trim();
+    if (!trimmedName || !(Number(entryForm.amountTaken) > 0)) {
       showToast('Person Name and Amount Taken are required', 'error');
       return;
     }
+    const isDuplicate = accountEntries.some(
+      (en) =>
+        en.id !== editingId &&
+        String(en.personName || '').trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (isDuplicate) {
+      Alert.alert(
+        'Duplicate Name',
+        'A record with this name has already been saved. Please use another name.'
+      );
+      return;
+    }
     const ok = await confirmAction(
-      'Confirm Account Entry',
-      `Person: ${entryForm.personName.trim()}\nAmount Taken: ${formatCurrency(entryForm.amountTaken)}\nDate: ${formatDate(entryForm.date)}`
+      editingId ? 'Confirm Update Entry' : 'Confirm Account Entry',
+      `Person: ${trimmedName}\nAmount Taken: ${formatCurrency(entryForm.amountTaken)}\nDate: ${formatDate(entryForm.date)}`
     );
     if (!ok) return;
+    const existing = editingId ? accountEntries.find((en) => en.id === editingId) : null;
     try {
       setSaving(true);
-      await saveAccountEntry(entryForm);
-      setEntryForm({
-        personName: '',
-        amountTaken: '',
-        date: getTodayISO(),
-        phone: '',
-        address: '',
-        notes: '',
+      await saveAccountEntry({
+        ...(existing || {}),
+        ...entryForm,
+        id: editingId || undefined,
+        personName: trimmedName,
       });
+      resetEntryForm();
       setView('list');
+    } catch (err) {
+      Alert.alert('Save Failed', err?.message || 'Could not save account entry');
     } finally {
       setSaving(false);
     }
@@ -129,12 +216,20 @@ export const AccountLedgerScreen = ({ navigation }) => {
       <View style={styles.root}>
         <View style={styles.banner}>
           <View style={styles.bannerLeft}>
-            <TouchableOpacity onPress={() => setView('list')} style={styles.backBtn}>
+            <TouchableOpacity
+              onPress={() => {
+                resetEntryForm();
+                setView('list');
+              }}
+              style={styles.backBtn}
+            >
               <ArrowLeft size={19} color="#FFFFFF" />
             </TouchableOpacity>
-            <View>
-              <Text style={styles.bannerTitle}>Add Account Entry</Text>
-              <Text style={styles.bannerSub}>Record party credit details</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.bannerTitle} numberOfLines={1}>
+                {editingId ? 'Edit Account Entry' : 'Add Account Entry'}
+              </Text>
+              <Text style={styles.bannerSub} numberOfLines={1}>Record party credit details</Text>
             </View>
           </View>
         </View>
@@ -208,7 +303,13 @@ export const AccountLedgerScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.formActions}>
-              <TouchableOpacity onPress={() => setView('list')} style={styles.cancelBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  resetEntryForm();
+                  setView('list');
+                }}
+                style={styles.cancelBtn}
+              >
                 <Text style={styles.cancelBtnTxt}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -216,7 +317,9 @@ export const AccountLedgerScreen = ({ navigation }) => {
                 onPress={handleCreateEntry}
                 style={styles.saveNavyBtn}
               >
-                <Text style={styles.saveBtnTxt}>{saving ? 'Saving...' : 'Save Entry'}</Text>
+                <Text style={styles.saveBtnTxt}>
+                  {saving ? 'Saving...' : editingId ? 'Update Entry' : 'Save Entry'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -339,18 +442,28 @@ export const AccountLedgerScreen = ({ navigation }) => {
               </Text>
             </View>
           </View>
-          {remaining > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <TouchableOpacity
-              onPress={() => {
-                setPayForm({ date: getTodayISO(), amount: '', mode: 'Cash', notes: '' });
-                setView('pay');
-              }}
-              style={styles.addBtn}
+              onPress={() => handleExportPdf(selectedEntry)}
+              disabled={busyPdf}
+              style={styles.pdfBannerBtn}
             >
-              <Plus size={14} color="#FFFFFF" />
-              <Text style={styles.addBtnTxt}>Pay</Text>
+              <Download size={13} color={COLORS.roseText} />
+              <Text style={styles.pdfBannerTxt}>{busyPdf ? '...' : 'PDF'}</Text>
             </TouchableOpacity>
-          )}
+            {remaining > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setPayForm({ date: getTodayISO(), amount: '', mode: 'Cash', notes: '' });
+                  setView('pay');
+                }}
+                style={styles.addBtn}
+              >
+                <Plus size={14} color="#FFFFFF" />
+                <Text style={styles.addBtnTxt}>Pay</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
@@ -430,7 +543,7 @@ export const AccountLedgerScreen = ({ navigation }) => {
             <Text style={styles.bannerSub} numberOfLines={1}>Party credit & installment records</Text>
           </View>
         </View>
-        <TouchableOpacity onPress={() => setView('add')} style={styles.addBtn}>
+        <TouchableOpacity onPress={openAddForm} style={styles.addBtn}>
           <Plus size={14} color="#FFFFFF" />
           <Text style={styles.addBtnTxt}>Add Entry</Text>
         </TouchableOpacity>
@@ -500,25 +613,33 @@ export const AccountLedgerScreen = ({ navigation }) => {
                   <Text style={styles.dateSub}>Date: {formatDate(entry.date)}</Text>
                 </View>
 
-                <TouchableOpacity
-                  onPress={() =>
-                    Alert.alert(
-                      'Delete Entry',
-                      `Delete account entry for ${entry.personName}?`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Delete',
-                          style: 'destructive',
-                          onPress: () => deleteAccountEntry(entry.id),
-                        },
-                      ]
-                    )
-                  }
-                  style={{ padding: 4 }}
-                >
-                  <Trash2 size={16} color={COLORS.textLight} />
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => openEditForm(entry)}
+                    style={{ padding: 5, borderRadius: 7, backgroundColor: COLORS.blueSoftBg }}
+                  >
+                    <Edit3 size={15} color={COLORS.navy} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      Alert.alert(
+                        'Delete Entry',
+                        `Delete account entry for ${entry.personName}?`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => deleteAccountEntry(entry.id),
+                          },
+                        ]
+                      )
+                    }
+                    style={{ padding: 5 }}
+                  >
+                    <Trash2 size={16} color={COLORS.textLight} />
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {(!!entry.phone || !!entry.address) && (
@@ -559,19 +680,29 @@ export const AccountLedgerScreen = ({ navigation }) => {
                 </View>
               </View>
 
-              <View style={styles.cardFooter}>
-                <TouchableOpacity
-                  onPress={() => {
-                    setSelectedId(entry.id);
-                    setView('ledger');
-                  }}
-                  style={styles.viewLedgerBtn}
-                >
-                  <History size={13} color={COLORS.text} />
-                  <Text style={styles.viewLedgerTxt}>
-                    View Ledger ({(entry.payments || []).length})
-                  </Text>
-                </TouchableOpacity>
+              <View style={[styles.cardFooter, { flexWrap: 'wrap', gap: 6 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedId(entry.id);
+                      setView('ledger');
+                    }}
+                    style={styles.viewLedgerBtn}
+                  >
+                    <History size={13} color={COLORS.text} />
+                    <Text style={styles.viewLedgerTxt}>
+                      Ledger ({(entry.payments || []).length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleExportPdf(entry)}
+                    disabled={busyPdf}
+                    style={styles.pdfChipBtn}
+                  >
+                    <Download size={12} color={COLORS.roseText} />
+                    <Text style={styles.pdfChipTxt}>PDF</Text>
+                  </TouchableOpacity>
+                </View>
 
                 {remaining > 0 && (
                   <TouchableOpacity
@@ -693,6 +824,28 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   recordPayTxt: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
+  pdfBannerBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pdfBannerTxt: { color: COLORS.roseText, fontSize: 11, fontWeight: '800' },
+  pdfChipBtn: {
+    backgroundColor: COLORS.roseSoftBg,
+    borderWidth: 1,
+    borderColor: COLORS.roseSoftBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pdfChipTxt: { color: COLORS.roseText, fontSize: 11, fontWeight: '800' },
   formCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
