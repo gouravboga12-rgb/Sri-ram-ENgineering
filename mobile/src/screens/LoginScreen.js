@@ -18,14 +18,14 @@ import { COLORS } from '../theme/colors';
 export const LoginScreen = () => {
   const { login, requestPasswordOtp, resetPasswordWithOtp, businessProfile } = useApp();
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'verify'
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('sreac2027@gmail.com');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [resetIdentifier, setResetIdentifier] = useState('admin');
+  const [resetIdentifier, setResetIdentifier] = useState('sreac2027@gmail.com');
   const [maskedEmail, setMaskedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -126,7 +126,7 @@ export const LoginScreen = () => {
                   value={username}
                   onChangeText={setUsername}
                   style={styles.input}
-                  placeholder="admin or phone"
+                  placeholder="sreac2027@gmail.com or phone"
                   placeholderTextColor={COLORS.textLight}
                   autoCapitalize="none"
                 />

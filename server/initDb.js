@@ -41,12 +41,12 @@ export async function initDatabase() {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [
       'admin-1',
-      'admin',
+      'sreac2027@gmail.com',
       passwordHash,
       profile.storeName,
       profile.proprietor,
       profile.phone,
-      profile.email,
+      'sreac2027@gmail.com',
       profile.address,
     ]
   );
