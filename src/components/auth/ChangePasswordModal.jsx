@@ -3,11 +3,11 @@ import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
 
 export const ChangePasswordModal = ({ isOpen, onClose }) => {
-  const { changePassword, businessProfile } = useApp();
+  const { changePassword } = useApp();
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
-  const [recoveryEmail, setRecoveryEmail] = useState(businessProfile.email || '');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -84,7 +84,7 @@ export const ChangePasswordModal = ({ isOpen, onClose }) => {
             type="email"
             value={recoveryEmail}
             onChange={(e) => setRecoveryEmail(e.target.value)}
-            placeholder="Email to receive OTP resets"
+            placeholder="Leave blank to keep current recovery email"
             className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-navy/20"
           />
         </div>

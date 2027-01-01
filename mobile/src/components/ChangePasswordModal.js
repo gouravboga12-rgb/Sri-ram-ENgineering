@@ -5,11 +5,11 @@ import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 
 export const ChangePasswordModal = ({ visible, onClose }) => {
-  const { changePassword, businessProfile } = useApp();
+  const { changePassword } = useApp();
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
-  const [recoveryEmail, setRecoveryEmail] = useState(businessProfile.email || '');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -77,7 +77,7 @@ export const ChangePasswordModal = ({ visible, onClose }) => {
             onChangeText={setRecoveryEmail}
             keyboardType="email-address"
             autoCapitalize="none"
-            placeholder="Email for OTP password resets"
+            placeholder="Leave blank to keep current recovery email"
             placeholderTextColor={COLORS.textLight}
             style={styles.input}
           />

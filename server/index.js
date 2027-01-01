@@ -50,14 +50,15 @@ const buildSmtpTransporter = () => {
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
     return null;
   }
+  const cleanPass = String(SMTP_PASS).replace(/\s+/g, '');
   const portNum = Number(SMTP_PORT) || 587;
   return nodemailer.createTransport({
-    host: SMTP_HOST,
+    host: SMTP_HOST.trim(),
     port: portNum,
     secure: portNum === 465,
     auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
+      user: SMTP_USER.trim(),
+      pass: cleanPass,
     },
   });
 };
@@ -513,7 +514,9 @@ app.post('/api/auth/change-password', authMiddleware, async (req, res) => {
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
-    const identifier = String(req.body?.usernameOrEmail || 'sreac2027@gmail.com').trim();
+    const identifier = String(
+      req.body?.usernameOrEmail || process.env.SMTP_USER || 'sreac2027@gmail.com'
+    ).trim();
     const { rows } = await pool.query(
       `SELECT * FROM admin_users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1) OR phone = $1 LIMIT 1`,
       [identifier]
@@ -565,7 +568,9 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
 app.post('/api/auth/reset-password-otp', async (req, res) => {
   try {
-    const identifier = String(req.body?.usernameOrEmail || 'sreac2027@gmail.com').trim();
+    const identifier = String(
+      req.body?.usernameOrEmail || process.env.SMTP_USER || 'sreac2027@gmail.com'
+    ).trim();
     const otp = String(req.body?.otp || '').trim();
     const newPassword = String(req.body?.newPassword || '');
 
