@@ -108,7 +108,7 @@ export const ReportDetailPage = ({
           s.invoiceNo,
           s.date,
           s.customerName,
-          formatItemsBreakdown(s.items).text,
+          formatItemsBreakdown(s.items, items).text,
           s.total,
           Number(s.paidAmount || 0) + Number(s.advanceAdjusted || 0),
           s.balance,
@@ -123,7 +123,7 @@ export const ReportDetailPage = ({
           p.billNo,
           p.date,
           p.supplierName,
-          formatItemsBreakdown(p.items).text,
+          formatItemsBreakdown(p.items, items).text,
           p.total,
           Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
           p.balance,
@@ -350,7 +350,7 @@ export const ReportDetailPage = ({
                 <StatusBadge status={s.status} />
               </div>
               <p className="text-[11px] text-slate-500">
-                {formatDate(s.date)} • {formatItemsBreakdown(s.items).text}
+                {formatDate(s.date)} • {formatItemsBreakdown(s.items, items).text}
               </p>
               <div className="flex items-center justify-between text-xs pt-0.5 tabular-nums">
                 <span className="text-slate-600">
@@ -403,7 +403,7 @@ export const ReportDetailPage = ({
                 <StatusBadge status={p.status} />
               </div>
               <p className="text-[11px] text-slate-500">
-                {formatDate(p.date)} • {formatItemsBreakdown(p.items).text}
+                {formatDate(p.date)} • {formatItemsBreakdown(p.items, items).text}
               </p>
               <div className="flex items-center justify-between text-xs pt-0.5 tabular-nums">
                 <span className="text-slate-600">

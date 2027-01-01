@@ -120,9 +120,24 @@ export async function generateInvoicePdfBase64(sale, customer = null) {
   }
 
   // Items Breakdown Header
+  const formatQtyNum = (n) => {
+    const rounded = Math.round((Number(n) || 0) * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  };
+  const fmtQtyWithUnit = (qty, unit) => {
+    const q = formatQtyNum(qty);
+    const u = String(unit || '').trim();
+    return u ? `${q} ${u}` : q;
+  };
+
   const items = Array.isArray(sale.items) ? sale.items : [];
   const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-  const countLabel = `${items.length} ${items.length === 1 ? 'item' : 'items'} (Total Qty: ${totalQty})`;
+  const nonEmptyUnits = [...new Set(items.map((i) => String(i.unit || '').trim()).filter(Boolean))];
+  const sharedUnit = nonEmptyUnits.length === 1 && items.every((i) => String(i.unit || '').trim() === nonEmptyUnits[0])
+    ? nonEmptyUnits[0]
+    : '';
+  const totalQtyLabel = fmtQtyWithUnit(totalQty, sharedUnit);
+  const countLabel = `${items.length} ${items.length === 1 ? 'item' : 'items'} (Total Qty: ${totalQtyLabel})`;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
@@ -137,8 +152,8 @@ export async function generateInvoicePdfBase64(sale, customer = null) {
   const colX = {
     num: margin + 2,
     desc: margin + 12,
-    qty: margin + 118,
-    rate: margin + 148,
+    qty: margin + 122,
+    rate: margin + 150,
     total: pageWidth - margin - 2,
   };
 
@@ -162,8 +177,9 @@ export async function generateInvoicePdfBase64(sale, customer = null) {
     const qty = Number(item.qty) || 0;
     const rate = Number(item.rate) || 0;
     const lineTotal = Number(item.total) || qty * rate;
-    const nameLines = doc.splitTextToSize(String(item.name || 'Item'), 84);
-    const subText = `${qty} x ${fmtRs(rate)} = ${fmtRs(lineTotal)}`;
+    const qtyLabel = fmtQtyWithUnit(qty, item.unit);
+    const nameLines = doc.splitTextToSize(String(item.name || 'Item'), 76);
+    const subText = `${qtyLabel} x ${fmtRs(rate)} = ${fmtRs(lineTotal)}`;
     const rowHeight = Math.max(10, nameLines.length * 4.2 + 5.5);
 
     doc.setFont('helvetica', 'normal');
@@ -180,9 +196,9 @@ export async function generateInvoicePdfBase64(sale, customer = null) {
     doc.setTextColor(100, 116, 139);
     doc.text(subText, colX.desc, y + 4.5 + nameLines.length * 4.2);
 
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(15, 23, 42);
-    doc.text(String(qty), colX.qty, y + 4.5, { align: 'right' });
+    doc.text(qtyLabel, colX.qty, y + 4.5, { align: 'right' });
     doc.text(fmtRs(rate), colX.rate, y + 4.5, { align: 'right' });
 
     doc.setFont('helvetica', 'bold');
@@ -203,7 +219,7 @@ export async function generateInvoicePdfBase64(sale, customer = null) {
   doc.setFontSize(8.5);
   doc.setTextColor(11, 60, 120);
   doc.text(`Total (${items.length} ${items.length === 1 ? 'item' : 'items'})`, colX.num, y + 5.4);
-  doc.text(String(totalQty), colX.qty, y + 5.4, { align: 'right' });
+  doc.text(totalQtyLabel, colX.qty, y + 5.4, { align: 'right' });
   doc.text(fmtRs(subtotal), colX.total, y + 5.4, { align: 'right' });
   y += 14;
 

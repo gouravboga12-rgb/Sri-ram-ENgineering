@@ -2,13 +2,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, UserPlus, Check, X, CheckSquare, Square } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO, resolveItemUnit } from '../../utils/formatters';
 
 export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) => {
   const { suppliers, items, payments, savePurchase, saveSupplier, saveItem } = useApp();
   const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(getTodayISO());
-  const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
+  const [lines, setLines] = useState([{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]);
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
   const [showAllProducts, setShowAllProducts] = useState(false);
@@ -71,12 +71,13 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
               {
                 itemId: firstItem.id,
                 name: firstItem.name,
+                unit: firstItem.unit || '',
                 qty: 1,
                 rate: firstItem.purchaseRate,
                 total: firstItem.purchaseRate,
               },
             ]
-          : [{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]
+          : [{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]
       );
       setAdvanceAdjusted(0);
       setPaidAmount(0);
@@ -115,7 +116,12 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
     }
     const found = items.find((it) => it.id === val);
     if (!found) return;
-    updateLine(idx, { itemId: found.id, name: found.name, rate: found.purchaseRate });
+    updateLine(idx, {
+      itemId: found.id,
+      name: found.name,
+      unit: found.unit || '',
+      rate: found.purchaseRate,
+    });
   };
 
   const handleSupplierChange = (val) => {
@@ -174,6 +180,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
         updateLine(inlineProdIdx, {
           itemId: saved.id,
           name: saved.name,
+          unit: saved.unit || '',
           rate: saved.purchaseRate || 0,
         });
         if (selectedSupplier && (selectedSupplier.productIds || []).length > 0 && !selectedSupplier.productIds.includes(saved.id)) {
@@ -394,7 +401,7 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
               <button
                 type="button"
                 onClick={() =>
-                  setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+                  setLines((p) => [...p, { itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }])
                 }
                 className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
               >
@@ -426,11 +433,14 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                 </select>
               </div>
               <div className="col-span-4 sm:col-span-2">
-                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Qty</span>
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5 truncate">
+                  Qty{resolveItemUnit(line, items) ? ` (${resolveItemUnit(line, items)})` : ''}
+                </span>
                 <input
                   type="number"
-                  min="1"
-                  value={line.qty || ''}
+                  min="0"
+                  step="any"
+                  value={line.qty === 0 || line.qty === '' ? '' : line.qty}
                   onChange={(e) =>
                     updateLine(idx, { qty: e.target.value === '' ? 0 : Number(e.target.value) })
                   }
@@ -507,12 +517,22 @@ export const PurchaseFormModal = ({ isOpen, onClose, editingPurchase = null }) =
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">SKU / Unit</label>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Unit</label>
+                  <input
+                    type="text"
+                    value={inlineProd.unit}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, unit: e.target.value }))}
+                    placeholder="pcs, meters, kg..."
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">SKU / Code</label>
                   <input
                     type="text"
                     value={inlineProd.sku}
                     onChange={(e) => setInlineProd((f) => ({ ...f, sku: e.target.value }))}
-                    placeholder="Auto SKU"
+                    placeholder="Optional"
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
                   />
                 </div>

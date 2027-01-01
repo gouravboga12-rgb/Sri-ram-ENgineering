@@ -9,11 +9,11 @@ import {
   Truck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, getTodayISO, resolveItemUnit } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const PurchaseDetailPage = ({ purchaseId, onBack, onOpenSupplierLedger }) => {
-  const { purchases, suppliers, payments, recordPayment } = useApp();
+  const { purchases, suppliers, items, payments, recordPayment } = useApp();
   const purchase = purchases.find((p) => p.id === purchaseId);
 
   const [showPayForm, setShowPayForm] = useState(false);
@@ -164,7 +164,7 @@ export const PurchaseDetailPage = ({ purchaseId, onBack, onOpenSupplierLedger })
               <div className="min-w-0">
                 <p className="font-bold text-slate-900 truncate">{item.name}</p>
                 <p className="text-[11px] text-slate-500 tabular-nums">
-                  {item.qty} × {formatCurrency(item.rate)}
+                  {formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)}
                 </p>
               </div>
               <span className="font-extrabold text-slate-900 tabular-nums shrink-0">

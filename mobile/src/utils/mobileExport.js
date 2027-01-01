@@ -10,6 +10,8 @@ import {
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
+  formatQtyUnit,
+  resolveItemUnit,
 } from './formatters';
 import { BUSINESS_PROFILE } from '../theme/colors';
 import { LOGO_DATA_URI } from '../theme/logoBase64';
@@ -165,7 +167,7 @@ function presentPdfActions(pdfFile, cleanName, htmlForPrintFallback = null) {
  * Generates Invoice PDF on Vercel backend (jsPDF) for instant, hang-free download on Android,
  * falling back to local expo-print only if offline.
  */
-export async function downloadInvoicePdfViaBackend(sale, customer = null) {
+export async function downloadInvoicePdfViaBackend(sale, customer = null, itemsList = []) {
   const cleanName = sanitizeFilename(`Invoice_${sale?.invoiceNo || 'bill'}`, '.pdf');
   try {
     const res = await apiRequest('/export/invoice-pdf', {
@@ -181,7 +183,7 @@ export async function downloadInvoicePdfViaBackend(sale, customer = null) {
     presentPdfActions(pdfFile, cleanName, null);
     return pdfFile.uri;
   } catch {
-    const html = buildInvoiceHtml(sale, customer);
+    const html = buildInvoiceHtml(sale, customer, itemsList);
     return exportHtmlToPdfAndShare(html, cleanName);
   }
 }
@@ -279,9 +281,9 @@ export async function exportCsvAndShare(filename, headers, rows) {
 /**
  * Builds crisp A4 HTML for Sri Rama Engineering Stores Customer Invoice (supports optional GST).
  */
-export function buildInvoiceHtml(sale, customer) {
+export function buildInvoiceHtml(sale, customer, itemsList = []) {
   const items = sale.items || [];
-  const breakdown = formatItemsBreakdown(items);
+  const breakdown = formatItemsBreakdown(items, itemsList);
   const subtotal = items.reduce((s, i) => s + Number(i.total || 0), 0);
   const gstPct = Number(sale.gstPercent) || 0;
   const gstAmt = Math.round(subtotal * (gstPct / 100) * 100) / 100;
@@ -296,14 +298,15 @@ export function buildInvoiceHtml(sale, customer) {
       const qty = Number(item.qty) || 0;
       const rate = Number(item.rate) || 0;
       const lineTotal = Number(item.total) || qty * rate;
+      const qtyLabel = formatQtyUnit(qty, resolveItemUnit(item, itemsList));
       return `
       <tr>
         <td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">${idx + 1}</td>
         <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
           <div style="font-weight:700;color:#0f172a;">${escapeHtmlText(item.name)}</div>
-          <div style="font-size:11px;color:#64748b;margin-top:2px;">${qty} × ${escapeHtmlText(formatCurrency(rate))} = ${escapeHtmlText(formatCurrency(lineTotal))}</div>
+          <div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtmlText(qtyLabel)} × ${escapeHtmlText(formatCurrency(rate))} = ${escapeHtmlText(formatCurrency(lineTotal))}</div>
         </td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${qty}</td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap;">${escapeHtmlText(qtyLabel)}</td>
         <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${escapeHtmlText(formatCurrency(rate))}</td>
         <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${escapeHtmlText(formatCurrency(lineTotal))}</td>
       </tr>`;

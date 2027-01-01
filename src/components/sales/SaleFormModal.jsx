@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, UserPlus, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, getTodayISO, resolveItemUnit } from '../../utils/formatters';
 
 export const SaleFormModal = ({
   isOpen,
@@ -14,7 +14,7 @@ export const SaleFormModal = ({
   const { customers, items, sales, payments, saveSale, saveCustomer, saveItem } = useApp();
   const [customerId, setCustomerId] = useState('');
   const [date, setDate] = useState(getTodayISO());
-  const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
+  const [lines, setLines] = useState([{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]);
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
   const [paymentMode, setPaymentMode] = useState('Cash');
@@ -62,12 +62,13 @@ export const SaleFormModal = ({
               {
                 itemId: firstItem.id,
                 name: firstItem.name,
+                unit: firstItem.unit || '',
                 qty: 1,
                 rate: firstItem.saleRate,
                 total: firstItem.saleRate,
               },
             ]
-          : [{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]
+          : [{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]
       );
       setAdvanceAdjusted(0);
       setPaidAmount(0);
@@ -114,7 +115,12 @@ export const SaleFormModal = ({
     }
     const found = items.find((it) => it.id === val);
     if (!found) return;
-    updateLine(idx, { itemId: found.id, name: found.name, rate: found.saleRate });
+    updateLine(idx, {
+      itemId: found.id,
+      name: found.name,
+      unit: found.unit || '',
+      rate: found.saleRate,
+    });
   };
 
   const handleCustomerChange = (val) => {
@@ -162,6 +168,7 @@ export const SaleFormModal = ({
         updateLine(inlineProdIdx, {
           itemId: saved.id,
           name: saved.name,
+          unit: saved.unit || '',
           rate: saved.saleRate || 0,
         });
       }
@@ -329,7 +336,7 @@ export const SaleFormModal = ({
             <button
               type="button"
               onClick={() =>
-                setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+                setLines((p) => [...p, { itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }])
               }
               className="text-xs font-bold text-brand-navy hover:underline flex items-center gap-1"
             >
@@ -353,18 +360,21 @@ export const SaleFormModal = ({
                   <option value="">Select item...</option>
                   {items.map((it) => (
                     <option key={it.id} value={it.id}>
-                      {it.name} (Stock: {it.stockQty})
+                      {it.name} (Stock: {it.stockQty}{it.unit ? ` ${it.unit}` : ''})
                     </option>
                   ))}
                   <option value="__ADD_NEW__">+ Add New Product...</option>
                 </select>
               </div>
               <div className="col-span-4 sm:col-span-2">
-                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">Qty</span>
+                <span className="block text-[10px] font-semibold text-slate-500 mb-0.5 truncate">
+                  Qty{resolveItemUnit(line, items) ? ` (${resolveItemUnit(line, items)})` : ''}
+                </span>
                 <input
                   type="number"
-                  min="1"
-                  value={line.qty || ''}
+                  min="0"
+                  step="any"
+                  value={line.qty === 0 || line.qty === '' ? '' : line.qty}
                   onChange={(e) =>
                     updateLine(idx, { qty: e.target.value === '' ? 0 : Number(e.target.value) })
                   }
@@ -439,12 +449,22 @@ export const SaleFormModal = ({
                   />
                 </div>
                 <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Unit</label>
+                  <input
+                    type="text"
+                    value={inlineProd.unit}
+                    onChange={(e) => setInlineProd((f) => ({ ...f, unit: e.target.value }))}
+                    placeholder="pcs, meters, kg..."
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
                   <label className="block text-[10px] font-bold text-slate-600 mb-0.5">SKU / Code</label>
                   <input
                     type="text"
                     value={inlineProd.sku}
                     onChange={(e) => setInlineProd((f) => ({ ...f, sku: e.target.value }))}
-                    placeholder="Auto SKU"
+                    placeholder="Optional"
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
                   />
                 </div>

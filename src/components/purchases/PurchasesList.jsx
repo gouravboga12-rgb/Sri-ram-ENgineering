@@ -14,7 +14,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, resolveItemUnit } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const PurchasesList = ({
@@ -23,7 +23,7 @@ export const PurchasesList = ({
   onOpenPurchaseDetail,
   onRecordBillPayment,
 }) => {
-  const { purchases, payments, deletePurchase } = useApp();
+  const { purchases, items, payments, deletePurchase } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -297,7 +297,7 @@ export const PurchasesList = ({
                       className="flex items-center justify-between text-xs border-t border-blue-100 pt-1"
                     >
                       <span className="font-semibold text-slate-800 truncate pr-2">
-                        {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                        {item.name} ({formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)})
                       </span>
                       <span className="font-extrabold text-slate-900 tabular-nums shrink-0">
                         {formatCurrency(item.total)}

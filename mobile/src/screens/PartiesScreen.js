@@ -31,8 +31,10 @@ import { COLORS } from '../theme/colors';
 import {
   formatCurrency,
   formatDate,
+  formatQtyUnit,
   getTodayISO,
   compareNewestFirst,
+  resolveItemUnit,
 } from '../utils/formatters';
 import { confirmAction } from '../utils/confirmAction';
 import { StatusBadge } from '../components/StatusBadge';
@@ -376,7 +378,7 @@ export const PartiesScreen = ({ route, navigation }) => {
         kind: isCustomer ? 'Sale' : 'Purchase',
         title: `${isCustomer ? 'Sale' : 'Purchase'} • ${b.invoiceNo || b.billNo}`,
         sub: (b.items || [])
-          .map((i) => `${i.name} (${i.qty} × ${formatCurrency(i.rate)})`)
+          .map((i) => `${i.name} (${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)})`)
           .join(', '),
         advAdj: Number(b.advanceAdjusted || 0),
         amount: b.total,

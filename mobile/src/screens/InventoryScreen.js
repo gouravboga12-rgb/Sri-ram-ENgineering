@@ -26,7 +26,7 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, UNIT_SUGGESTIONS } from '../utils/formatters';
 import { uploadImageToCloudinary } from '../api/cloudinary';
 
 export const InventoryScreen = ({ navigation }) => {
@@ -304,11 +304,13 @@ export const InventoryScreen = ({ navigation }) => {
 
             <View style={styles.row3}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Stock Qty</Text>
+                <Text style={styles.label} numberOfLines={1}>
+                  Stock Qty ({form.unit || 'unit'})
+                </Text>
                 <TextInput
                   value={form.stockQty}
                   onChangeText={(v) => setForm((f) => ({ ...f, stockQty: v }))}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
                   style={styles.input}
                 />
               </View>
@@ -317,6 +319,8 @@ export const InventoryScreen = ({ navigation }) => {
                 <TextInput
                   value={form.unit}
                   onChangeText={(v) => setForm((f) => ({ ...f, unit: v }))}
+                  placeholder="pcs, meters, kg"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
               </View>
@@ -325,10 +329,28 @@ export const InventoryScreen = ({ navigation }) => {
                 <TextInput
                   value={form.minStock}
                   onChangeText={(v) => setForm((f) => ({ ...f, minStock: v }))}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
                   style={styles.input}
                 />
               </View>
+            </View>
+
+            <View style={styles.unitChipsWrap}>
+              <Text style={styles.unitChipsLbl}>Quick unit:</Text>
+              {UNIT_SUGGESTIONS.map((u) => {
+                const active = String(form.unit || '').trim().toLowerCase() === u;
+                return (
+                  <TouchableOpacity
+                    key={u}
+                    onPress={() => setForm((f) => ({ ...f, unit: u }))}
+                    style={[styles.unitChip, active && styles.unitChipActive]}
+                  >
+                    <Text style={[styles.unitChipTxt, active && styles.unitChipTxtActive]}>
+                      {u}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <View style={styles.formActions}>
@@ -381,7 +403,9 @@ export const InventoryScreen = ({ navigation }) => {
                     { color: m.delta >= 0 ? COLORS.greenDark : COLORS.roseText },
                   ]}
                 >
-                  {m.delta >= 0 ? `+${m.delta}` : m.delta}
+                  {m.delta >= 0
+                    ? `+${formatQtyUnit(m.delta, ledgerItem.unit)}`
+                    : formatQtyUnit(m.delta, ledgerItem.unit)}
                 </Text>
               </View>
             ))}
@@ -828,4 +852,23 @@ const styles = StyleSheet.create({
   ledgerSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
   ledgerDelta: { fontSize: 13.5, fontWeight: '800' },
   emptyTxt: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 24 },
+  unitChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -2,
+  },
+  unitChipsLbl: { fontSize: 10.5, fontWeight: '600', color: COLORS.textLight, marginRight: 2 },
+  unitChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#F8FAFC',
+  },
+  unitChipActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
+  unitChipTxt: { fontSize: 10.5, fontWeight: '700', color: COLORS.textMuted },
+  unitChipTxtActive: { color: '#FFFFFF' },
 });

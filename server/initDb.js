@@ -24,6 +24,8 @@ export async function initDatabase() {
       await pool.query(`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
       await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`);
       await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE items ALTER COLUMN stock_qty TYPE NUMERIC(12,2) USING stock_qty::numeric(12,2)`);
+      await pool.query(`ALTER TABLE stock_movements ALTER COLUMN delta TYPE NUMERIC(12,2) USING delta::numeric(12,2)`);
       await pool.query(`CREATE TABLE IF NOT EXISTS dismissed_alerts (alert_key TEXT PRIMARY KEY, dismissed_at TIMESTAMPTZ DEFAULT NOW())`);
       return;
     }

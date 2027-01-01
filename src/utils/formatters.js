@@ -83,19 +83,53 @@ export const isWithinDatePreset = (dateStr, preset, customRange) => {
   return true;
 };
 
-export const formatItemsBreakdown = (items = []) => {
+export const UNIT_SUGGESTIONS = ['pcs', 'meters', 'feet', 'kg', 'roll', 'coil', 'box', 'set', 'ltr'];
+
+export const formatQtyNumber = (qty) => {
+  const n = Math.round((Number(qty) || 0) * 100) / 100;
+  return Number.isInteger(n) ? String(n) : String(n);
+};
+
+export const resolveItemUnit = (line, itemsList = []) => {
+  if (!line) return '';
+  if (Array.isArray(itemsList) && itemsList.length > 0) {
+    if (line.itemId) {
+      const byId = itemsList.find((it) => it?.id === line.itemId);
+      if (byId && String(byId.unit || '').trim()) return String(byId.unit).trim();
+    }
+    const key = String(line.name || '').trim().toLowerCase();
+    if (key) {
+      const byName = itemsList.find((it) => String(it?.name || '').trim().toLowerCase() === key);
+      if (byName && String(byName.unit || '').trim()) return String(byName.unit).trim();
+    }
+  }
+  return String(line.unit || '').trim();
+};
+
+export const formatQtyUnit = (qty, unit = '') => {
+  const q = formatQtyNumber(qty);
+  const u = String(unit || '').trim();
+  return u ? `${q} ${u}` : q;
+};
+
+export const formatItemsBreakdown = (items = [], itemsList = []) => {
   const list = Array.isArray(items) ? items : [];
   const count = list.length;
   const totalQty = list.reduce((sum, i) => sum + (Number(i?.qty) || 0), 0);
   if (count === 0) {
     return { count: 0, totalQty: 0, summaryLabel: '0 items', text: '0 items' };
   }
-  const summaryLabel = `${count} ${count === 1 ? 'item' : 'items'} (Qty: ${totalQty})`;
-  const lineTexts = list.map((i) => {
+  const units = list.map((i) => resolveItemUnit(i, itemsList));
+  const uniqueUnits = [...new Set(units.filter(Boolean))];
+  const sharedUnit =
+    uniqueUnits.length === 1 && units.every((u) => u === uniqueUnits[0]) ? uniqueUnits[0] : '';
+  const qtyLabel = sharedUnit ? formatQtyUnit(totalQty, sharedUnit) : `Qty: ${formatQtyNumber(totalQty)}`;
+  const summaryLabel = `${count} ${count === 1 ? 'item' : 'items'} (${qtyLabel})`;
+  const lineTexts = list.map((i, idx) => {
     const qty = Number(i?.qty) || 0;
     const rate = Number(i?.rate) || 0;
     const lineTotal = Number(i?.total) || qty * rate;
-    return `${i?.name || 'Item'}: ${qty} × ${formatCurrency(rate)} = ${formatCurrency(lineTotal)}`;
+    return `${i?.name || 'Item'}: ${formatQtyUnit(qty, units[idx])} × ${formatCurrency(rate)} = ${formatCurrency(lineTotal)}`;
   });
   return {
     count,

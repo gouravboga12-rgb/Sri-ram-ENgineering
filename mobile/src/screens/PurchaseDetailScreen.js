@@ -18,7 +18,7 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, getTodayISO, resolveItemUnit } from '../utils/formatters';
 import { confirmAction } from '../utils/confirmAction';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
@@ -27,7 +27,7 @@ const PAY_MODES = ['Bank Transfer', 'UPI / PhonePe', 'Cash'];
 
 export const PurchaseDetailScreen = ({ route, navigation }) => {
   const { purchaseId } = route.params || {};
-  const { purchases, suppliers, payments, recordPayment, showToast } = useApp();
+  const { purchases, suppliers, items, payments, recordPayment, showToast } = useApp();
   const purchase = purchases.find((p) => p.id === purchaseId);
 
   const [showPayForm, setShowPayForm] = useState(false);
@@ -192,7 +192,7 @@ export const PurchaseDetailScreen = ({ route, navigation }) => {
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.itemName}>{item.name}</Text>
                 <Text style={styles.itemSub}>
-                  {item.qty} × {formatCurrency(item.rate)}
+                  {formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)}
                 </Text>
               </View>
               <Text style={styles.itemTotal}>{formatCurrency(item.total)}</Text>

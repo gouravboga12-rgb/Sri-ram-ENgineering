@@ -9,11 +9,11 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, getTodayISO, resolveItemUnit } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const SaleDetailPage = ({ saleId, onBack, onOpenInvoice }) => {
-  const { sales, customers, payments, recordPayment } = useApp();
+  const { sales, customers, items, payments, recordPayment } = useApp();
   const sale = sales.find((s) => s.id === saleId);
 
   const [showPayForm, setShowPayForm] = useState(false);
@@ -160,7 +160,7 @@ export const SaleDetailPage = ({ saleId, onBack, onOpenInvoice }) => {
               <div className="min-w-0">
                 <p className="font-bold text-slate-900 truncate">{item.name}</p>
                 <p className="text-[11px] text-slate-500 tabular-nums">
-                  {item.qty} × {formatCurrency(item.rate)}
+                  {formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)}
                 </p>
               </div>
               <span className="font-extrabold text-slate-900 tabular-nums shrink-0">

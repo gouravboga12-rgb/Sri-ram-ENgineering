@@ -14,12 +14,18 @@ import {
 import { X, ArrowLeft, Download, Share2, Edit3, Check } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate, formatItemsBreakdown } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatItemsBreakdown,
+  formatQtyUnit,
+  resolveItemUnit,
+} from '../utils/formatters';
 import { downloadInvoicePdfViaBackend } from '../utils/mobileExport';
 import { DateField } from './DateField';
 
 function InvoiceContent({ saleProp, onClose, isScreen = false }) {
-  const { businessProfile, customers, sales, saveSale } = useApp();
+  const { businessProfile, customers, sales, items, saveSale } = useApp();
   const sale = sales.find((s) => s.id === saleProp?.id) || saleProp;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -77,7 +83,7 @@ function InvoiceContent({ saleProp, onClose, isScreen = false }) {
       ...sale,
       invoiceNo: editNo.trim() || sale.invoiceNo,
       date: editDate || sale.date,
-      items: editLines,
+      items: editLines.map(({ qtyText, ...rest }) => ({ ...rest, qty: Number(rest.qty) || 0 })),
       gstPercent: Number(editGst) || 0,
     });
     setIsEditing(false);
@@ -243,42 +249,52 @@ function InvoiceContent({ saleProp, onClose, isScreen = false }) {
                 Billed Items
               </Text>
               <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.greenDark }}>
-                {formatItemsBreakdown(isEditing ? editLines : sale.items || []).summaryLabel}
+                {formatItemsBreakdown(isEditing ? editLines : sale.items || [], items).summaryLabel}
               </Text>
             </View>
             <View style={styles.tbl}>
               <View style={styles.tblHead}>
-                <Text style={[styles.th, { flex: 2 }]}>Item</Text>
-                <Text style={[styles.th, { width: 42, textAlign: 'right' }]}>Qty</Text>
-                <Text style={[styles.th, { width: 64, textAlign: 'right' }]}>Rate</Text>
-                <Text style={[styles.th, { width: 68, textAlign: 'right' }]}>Total</Text>
+                <Text style={[styles.th, { flex: 1.8 }]}>Item</Text>
+                <Text style={[styles.th, { width: 64, textAlign: 'right' }]}>Qty</Text>
+                <Text style={[styles.th, { width: 60, textAlign: 'right' }]}>Rate</Text>
+                <Text style={[styles.th, { width: 66, textAlign: 'right' }]}>Total</Text>
               </View>
               {(isEditing ? editLines : sale.items || []).map((it, idx) => (
                 <View key={idx} style={styles.tblRow}>
-                  <Text style={[styles.td, { flex: 2 }]}>{it.name}</Text>
+                  <Text style={[styles.td, { flex: 1.8 }]}>{it.name}</Text>
                   {isEditing ? (
                     <TextInput
-                      value={it.qty ? String(it.qty) : ''}
-                      onChangeText={(v) => updateEditLine(idx, { qty: v === '' ? 0 : Number(v) })}
-                      keyboardType="numeric"
-                      style={styles.tblInput}
+                      value={
+                        it.qtyText !== undefined ? it.qtyText : it.qty ? String(it.qty) : ''
+                      }
+                      onChangeText={(v) => {
+                        const cleaned = v.replace(/[^0-9.]/g, '');
+                        updateEditLine(idx, {
+                          qtyText: cleaned,
+                          qty: cleaned === '' ? 0 : parseFloat(cleaned) || 0,
+                        });
+                      }}
+                      keyboardType="decimal-pad"
+                      style={[styles.tblInput, { width: 64 }]}
                     />
                   ) : (
-                    <Text style={[styles.td, { width: 42, textAlign: 'right' }]}>{it.qty}</Text>
+                    <Text style={[styles.td, { width: 64, textAlign: 'right' }]}>
+                      {formatQtyUnit(it.qty, resolveItemUnit(it, items))}
+                    </Text>
                   )}
                   {isEditing ? (
                     <TextInput
                       value={it.rate ? String(it.rate) : ''}
                       onChangeText={(v) => updateEditLine(idx, { rate: v === '' ? 0 : Number(v) })}
                       keyboardType="numeric"
-                      style={[styles.tblInput, { width: 64 }]}
+                      style={[styles.tblInput, { width: 60 }]}
                     />
                   ) : (
-                    <Text style={[styles.td, { width: 64, textAlign: 'right' }]}>
+                    <Text style={[styles.td, { width: 60, textAlign: 'right' }]}>
                       {formatCurrency(it.rate)}
                     </Text>
                   )}
-                  <Text style={[styles.td, { width: 68, textAlign: 'right', fontWeight: '800' }]}>
+                  <Text style={[styles.td, { width: 66, textAlign: 'right', fontWeight: '800' }]}>
                     {formatCurrency(it.total)}
                   </Text>
                 </View>

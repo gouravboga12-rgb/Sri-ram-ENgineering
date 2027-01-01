@@ -76,7 +76,36 @@ export const escapeHtmlText = (str) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export const formatItemsBreakdown = (items = []) => {
+export const UNIT_SUGGESTIONS = ['pcs', 'meters', 'feet', 'kg', 'roll', 'coil', 'box', 'set', 'ltr'];
+
+export const formatQtyNumber = (qty) => {
+  const n = Math.round((Number(qty) || 0) * 100) / 100;
+  return Number.isInteger(n) ? String(n) : String(n);
+};
+
+export const resolveItemUnit = (line, itemsList = []) => {
+  if (!line) return '';
+  if (Array.isArray(itemsList) && itemsList.length > 0) {
+    if (line.itemId) {
+      const byId = itemsList.find((it) => it?.id === line.itemId);
+      if (byId && String(byId.unit || '').trim()) return String(byId.unit).trim();
+    }
+    const key = String(line.name || '').trim().toLowerCase();
+    if (key) {
+      const byName = itemsList.find((it) => String(it?.name || '').trim().toLowerCase() === key);
+      if (byName && String(byName.unit || '').trim()) return String(byName.unit).trim();
+    }
+  }
+  return String(line.unit || '').trim();
+};
+
+export const formatQtyUnit = (qty, unit = '') => {
+  const q = formatQtyNumber(qty);
+  const u = String(unit || '').trim();
+  return u ? `${q} ${u}` : q;
+};
+
+export const formatItemsBreakdown = (items = [], itemsList = []) => {
   const list = Array.isArray(items) ? items : [];
   const count = list.length;
   const totalQty = list.reduce((sum, i) => sum + (Number(i?.qty) || 0), 0);
@@ -89,20 +118,25 @@ export const formatItemsBreakdown = (items = []) => {
       html: '<span style="color:#64748b;">0 items</span>',
     };
   }
-  const summaryLabel = `${count} ${count === 1 ? 'item' : 'items'} (Qty: ${totalQty})`;
-  const lineTexts = list.map((i) => {
+  const units = list.map((i) => resolveItemUnit(i, itemsList));
+  const uniqueUnits = [...new Set(units.filter(Boolean))];
+  const sharedUnit =
+    uniqueUnits.length === 1 && units.every((u) => u === uniqueUnits[0]) ? uniqueUnits[0] : '';
+  const qtyLabel = sharedUnit ? formatQtyUnit(totalQty, sharedUnit) : `Qty: ${formatQtyNumber(totalQty)}`;
+  const summaryLabel = `${count} ${count === 1 ? 'item' : 'items'} (${qtyLabel})`;
+  const lineTexts = list.map((i, idx) => {
     const qty = Number(i?.qty) || 0;
     const rate = Number(i?.rate) || 0;
     const lineTotal = Number(i?.total) || qty * rate;
-    return `${i?.name || 'Item'}: ${qty} × ${formatCurrency(rate)} = ${formatCurrency(lineTotal)}`;
+    return `${i?.name || 'Item'}: ${formatQtyUnit(qty, units[idx])} × ${formatCurrency(rate)} = ${formatCurrency(lineTotal)}`;
   });
   const text = `${summaryLabel} — ${lineTexts.join('; ')}`;
   const html = `<div style="font-weight:700;color:#0B3C78;margin-bottom:2px;">${escapeHtmlText(summaryLabel)}</div>${list
-    .map((i) => {
+    .map((i, idx) => {
       const qty = Number(i?.qty) || 0;
       const rate = Number(i?.rate) || 0;
       const lineTotal = Number(i?.total) || qty * rate;
-      return `<div style="color:#334155;font-size:10.5px;line-height:1.35;">• ${escapeHtmlText(i?.name || 'Item')}: ${qty} × ${escapeHtmlText(formatCurrency(rate))} = <strong>${escapeHtmlText(formatCurrency(lineTotal))}</strong></div>`;
+      return `<div style="color:#334155;font-size:10.5px;line-height:1.35;">• ${escapeHtmlText(i?.name || 'Item')}: ${escapeHtmlText(formatQtyUnit(qty, units[idx]))} × ${escapeHtmlText(formatCurrency(rate))} = <strong>${escapeHtmlText(formatCurrency(lineTotal))}</strong></div>`;
     })
     .join('')}`;
   return { count, totalQty, summaryLabel, text, html };

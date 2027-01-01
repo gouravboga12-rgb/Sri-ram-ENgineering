@@ -13,7 +13,12 @@ import {
 import { X, Plus, Trash2, UserPlus, ChevronDown, Check } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate, getTodayISO } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  getTodayISO,
+  resolveItemUnit,
+} from '../utils/formatters';
 import { confirmAction } from '../utils/confirmAction';
 import { DateField } from './DateField';
 import { SelectPickerModal } from './SelectPickerModal';
@@ -29,7 +34,7 @@ export const SaleFormModal = ({
   const scrollRef = useRef(null);
   const [customerId, setCustomerId] = useState('');
   const [date, setDate] = useState(getTodayISO());
-  const [lines, setLines] = useState([{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]);
+  const [lines, setLines] = useState([{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]);
   const [advanceAdjusted, setAdvanceAdjusted] = useState(0);
   const [paidAmount, setPaidAmount] = useState(0);
   const [paymentMode, setPaymentMode] = useState('Cash');
@@ -79,12 +84,13 @@ export const SaleFormModal = ({
               {
                 itemId: firstItem.id,
                 name: firstItem.name,
+                unit: firstItem.unit || '',
                 qty: 1,
                 rate: firstItem.saleRate,
                 total: firstItem.saleRate,
               },
             ]
-          : [{ itemId: '', name: '', qty: 1, rate: 0, total: 0 }]
+          : [{ itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }]
       );
       setAdvanceAdjusted(0);
       setPaidAmount(0);
@@ -174,6 +180,7 @@ export const SaleFormModal = ({
         updateLine(targetIdx, {
           itemId: saved.id,
           name: saved.name,
+          unit: saved.unit || '',
           rate: saved.saleRate || 0,
         });
       }
@@ -195,7 +202,9 @@ export const SaleFormModal = ({
 
   const handleSubmit = async () => {
     if (!customerId || saving) return;
-    const validLines = lines.filter((l) => l.name && l.qty > 0);
+    const validLines = lines
+      .filter((l) => l.name && (Number(l.qty) || 0) > 0)
+      .map(({ qtyText, ...rest }) => ({ ...rest, qty: Number(rest.qty) || 0 }));
     if (validLines.length === 0) {
       showToast('Add at least one item with quantity > 0', 'error');
       return;
@@ -351,7 +360,7 @@ export const SaleFormModal = ({
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() =>
-                    setLines((p) => [...p, { itemId: '', name: '', qty: 1, rate: 0, total: 0 }])
+                    setLines((p) => [...p, { itemId: '', name: '', unit: '', qty: 1, rate: 0, total: 0 }])
                   }
                   style={styles.addLineBtn}
                 >
@@ -464,11 +473,25 @@ export const SaleFormModal = ({
 
                 <View style={styles.lineMetrics}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.miniLbl}>Qty</Text>
+                    <Text style={styles.miniLbl} numberOfLines={1}>
+                      Qty{resolveItemUnit(line, items) ? ` (${resolveItemUnit(line, items)})` : ''}
+                    </Text>
                     <TextInput
-                      value={line.qty ? String(line.qty) : ''}
-                      onChangeText={(v) => updateLine(idx, { qty: v === '' ? 0 : Number(v) })}
-                      keyboardType="numeric"
+                      value={
+                        line.qtyText !== undefined
+                          ? line.qtyText
+                          : line.qty
+                          ? String(line.qty)
+                          : ''
+                      }
+                      onChangeText={(v) => {
+                        const cleaned = v.replace(/[^0-9.]/g, '');
+                        updateLine(idx, {
+                          qtyText: cleaned,
+                          qty: cleaned === '' ? 0 : parseFloat(cleaned) || 0,
+                        });
+                      }}
+                      keyboardType="decimal-pad"
                       placeholder="1"
                       placeholderTextColor={COLORS.textLight}
                       style={styles.miniInput}
@@ -725,7 +748,12 @@ export const SaleFormModal = ({
         onSelect={(val) => {
           const found = items.find((i) => i.id === val);
           if (found && pickerState?.idx !== undefined) {
-            updateLine(pickerState.idx, { itemId: found.id, name: found.name, rate: found.saleRate });
+            updateLine(pickerState.idx, {
+              itemId: found.id,
+              name: found.name,
+              unit: found.unit || '',
+              rate: found.saleRate,
+            });
           }
         }}
       />

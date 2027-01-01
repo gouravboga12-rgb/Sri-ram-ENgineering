@@ -9,12 +9,12 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, getTodayISO, compareNewestFirst } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, getTodayISO, compareNewestFirst, resolveItemUnit } from '../../utils/formatters';
 import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail }) => {
-  const { allSales = [], allPurchases = [], allPayments = [], showToast } = useApp();
+  const { allSales = [], allPurchases = [], allPayments = [], items = [], showToast } = useApp();
   const [dateMode, setDateMode] = useState('All');
   const [singleDate, setSingleDate] = useState(getTodayISO());
   const [fromDate, setFromDate] = useState('2026-12-01');
@@ -58,7 +58,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
         partyLabel: `Sold to Customer: ${x.customerName}`,
         items: x.items || [],
         detail: (x.items || [])
-          .map((i) => `${i.name}: ${i.qty} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
+          .map((i) => `${i.name}: ${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
           .join(' | '),
         date: x.date,
         time: x.time,
@@ -78,7 +78,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
         partyLabel: `Purchased from Supplier: ${x.supplierName}`,
         items: x.items || [],
         detail: (x.items || [])
-          .map((i) => `${i.name}: ${i.qty} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
+          .map((i) => `${i.name}: ${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
           .join(' | '),
         date: x.date,
         time: x.time,
@@ -129,7 +129,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
       cashInflow: inflow,
       cashOutflow: outflow,
     };
-  }, [allSales, allPurchases, allPayments, dateBounds, typeFilter]);
+  }, [allSales, allPurchases, allPayments, items, dateBounds, typeFilter]);
 
   const handleExportCSV = () => {
     downloadCSV(
@@ -390,7 +390,7 @@ export const TransactionHistoryPage = ({ onOpenSaleDetail, onOpenPurchaseDetail 
                         }`}
                       >
                         <span className="truncate pr-2">
-                          {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                          {item.name} ({formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)})
                         </span>
                         <span className="font-bold tabular-nums shrink-0">
                           {formatCurrency(item.total)}

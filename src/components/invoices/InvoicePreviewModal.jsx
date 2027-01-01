@@ -2,12 +2,12 @@ import React, { useState, useRef } from 'react';
 import { Download, Printer, Share2, Edit3, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate, formatItemsBreakdown } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatItemsBreakdown, formatQtyUnit, resolveItemUnit } from '../../utils/formatters';
 import { BrandLogo } from '../common/BrandLogo';
 import { exportElementToPdf, printCurrentView } from '../../utils/exportUtils';
 
 export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
-  const { businessProfile, customers, sales, saveSale, showToast } = useApp();
+  const { businessProfile, customers, sales, items, saveSale, showToast } = useApp();
   const invoiceRef = useRef(null);
 
   const sale = sales.find((s) => s.id === saleProp?.id) || saleProp;
@@ -268,7 +268,7 @@ export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
                 Particulars / Items Breakdown
               </span>
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EAF6E6] border border-[#CBE7C3] text-[11px] font-bold text-[#266A15]">
-                {formatItemsBreakdown(isEditing ? editLines : sale.items).summaryLabel}
+                {formatItemsBreakdown(isEditing ? editLines : sale.items, items).summaryLabel}
               </span>
             </div>
             <table className="w-full text-xs border-collapse">
@@ -290,8 +290,9 @@ export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
                       {isEditing ? (
                         <input
                           type="number"
-                          min="1"
-                          value={item.qty || ''}
+                          min="0"
+                          step="any"
+                          value={item.qty === 0 || item.qty === '' ? '' : item.qty}
                           onChange={(e) =>
                             updateEditLine(idx, {
                               qty: e.target.value === '' ? 0 : Number(e.target.value),
@@ -300,7 +301,7 @@ export const InvoicePreviewModal = ({ isOpen, onClose, sale: saleProp }) => {
                           className="w-14 px-1.5 py-1 rounded border border-slate-200 text-right"
                         />
                       ) : (
-                        item.qty
+                        formatQtyUnit(item.qty, resolveItemUnit(item, items))
                       )}
                     </td>
                     <td className="p-2.5 text-right tabular-nums">

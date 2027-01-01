@@ -793,6 +793,7 @@ app.post('/api/items', authMiddleware, async (req, res) => {
     }
     const cleanSku = String(it.sku || '').trim();
     const cleanBrand = String(it.brand || '').trim();
+    const cleanUnit = String(it.unit || '').trim() || 'pcs';
     if (it.id) {
       const { rows } = await pool.query(
         `UPDATE items SET sku=$1, name=$2, brand=$3, unit=$4, purchase_rate=$5, sale_rate=$6, stock_qty=$7, min_stock=$8, image_url=$9
@@ -801,7 +802,7 @@ app.post('/api/items', authMiddleware, async (req, res) => {
           cleanSku,
           cleanName,
           cleanBrand,
-          it.unit || 'pcs',
+          cleanUnit,
           Number(it.purchaseRate) || 0,
           Number(it.saleRate) || 0,
           Number(it.stockQty) || 0,
@@ -821,7 +822,7 @@ app.post('/api/items', authMiddleware, async (req, res) => {
         cleanSku,
         cleanName,
         cleanBrand,
-        it.unit || 'pcs',
+        cleanUnit,
         Number(it.purchaseRate) || 0,
         Number(it.saleRate) || 0,
         Number(it.stockQty) || 0,
@@ -1768,7 +1769,28 @@ app.post('/api/export/invoice-pdf', authMiddleware, async (req, res) => {
             .query('SELECT * FROM customers WHERE id = $1', [sale.customerId])
             .then((r) => (r.rows[0] ? mapCustomer(r.rows[0]) : null))
         : null);
-    const base64 = await generateInvoicePdfBase64(sale, resolvedCustomer);
+    const { rows: unitRows } = await pool.query('SELECT id, name, unit FROM items');
+    const unitById = new Map();
+    const unitByName = new Map();
+    unitRows.forEach((r) => {
+      const u = String(r.unit || '').trim();
+      if (r.id) unitById.set(r.id, u);
+      const key = String(r.name || '').trim().toLowerCase();
+      if (key) unitByName.set(key, u);
+    });
+    const enrichedSale = {
+      ...sale,
+      items: (Array.isArray(sale.items) ? sale.items : []).map((line) => {
+        const key = String(line?.name || '').trim().toLowerCase();
+        const liveUnit = unitById.has(line?.itemId)
+          ? unitById.get(line.itemId)
+          : unitByName.has(key)
+          ? unitByName.get(key)
+          : String(line?.unit || '').trim();
+        return { ...line, unit: liveUnit };
+      }),
+    };
+    const base64 = await generateInvoicePdfBase64(enrichedSale, resolvedCustomer);
     const safeNo = String(sale.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9._-]+/g, '_');
     const filename = `Invoice_${safeNo}.pdf`;
     if (req.query.raw === '1') {

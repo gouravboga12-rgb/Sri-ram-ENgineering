@@ -13,7 +13,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, UNIT_SUGGESTIONS } from '../../utils/formatters';
 import { uploadImageToCloudinary } from '../../utils/cloudinary';
 
 export const InventoryPage = () => {
@@ -256,10 +256,13 @@ export const InventoryPage = () => {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Stock Qty</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1 truncate">
+                Stock Qty ({form.unit || 'unit'})
+              </label>
               <input
                 type="number"
                 min="0"
+                step="any"
                 value={form.stockQty}
                 onChange={(e) => setForm((f) => ({ ...f, stockQty: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
@@ -272,6 +275,7 @@ export const InventoryPage = () => {
                 type="text"
                 value={form.unit}
                 onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
+                placeholder="e.g. pcs, meters, 10m roll"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                 required
               />
@@ -281,11 +285,33 @@ export const InventoryPage = () => {
               <input
                 type="number"
                 min="0"
+                step="any"
                 value={form.minStock}
                 onChange={(e) => setForm((f) => ({ ...f, minStock: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
               />
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 -mt-1">
+            <span className="text-[10px] font-semibold text-slate-400 mr-0.5">Quick unit:</span>
+            {UNIT_SUGGESTIONS.map((u) => {
+              const active = String(form.unit || '').trim().toLowerCase() === u;
+              return (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, unit: u }))}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
+                    active
+                      ? 'bg-brand-navy text-white border-brand-navy'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {u}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -344,7 +370,7 @@ export const InventoryPage = () => {
                   m.delta >= 0 ? 'text-[#266A15]' : 'text-rose-600'
                 }`}
               >
-                {m.delta >= 0 ? `+${m.delta}` : m.delta}
+                {m.delta >= 0 ? `+${formatQtyUnit(m.delta, ledgerItem.unit)}` : formatQtyUnit(m.delta, ledgerItem.unit)}
               </span>
             </div>
           ))}

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate, getTodayISO, compareNewestFirst } from '../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, getTodayISO, compareNewestFirst, resolveItemUnit } from '../utils/formatters';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
 import {
@@ -32,7 +32,7 @@ const DATE_MODES = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Sin
 const TYPE_FILTERS = ['All', 'Sale', 'Purchase', 'Payment'];
 
 export const TransactionHistoryScreen = ({ navigation }) => {
-  const { allSales = [], allPurchases = [], allPayments = [], showToast } = useApp();
+  const { allSales = [], allPurchases = [], allPayments = [], items = [], showToast } = useApp();
   const [dateMode, setDateMode] = useState('All');
   const [singleDate, setSingleDate] = useState(getTodayISO());
   const [fromDate, setFromDate] = useState('2026-12-01');
@@ -77,7 +77,7 @@ export const TransactionHistoryScreen = ({ navigation }) => {
         partyLabel: `Sold to Customer: ${x.customerName}`,
         items: x.items || [],
         detail: (x.items || [])
-          .map((i) => `${i.name}: ${i.qty} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
+          .map((i) => `${i.name}: ${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
           .join(' | '),
         date: x.date,
         time: x.time,
@@ -97,7 +97,7 @@ export const TransactionHistoryScreen = ({ navigation }) => {
         partyLabel: `Purchased from Supplier: ${x.supplierName}`,
         items: x.items || [],
         detail: (x.items || [])
-          .map((i) => `${i.name}: ${i.qty} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
+          .map((i) => `${i.name}: ${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)} = ${formatCurrency(i.total)}`)
           .join(' | '),
         date: x.date,
         time: x.time,
@@ -150,7 +150,7 @@ export const TransactionHistoryScreen = ({ navigation }) => {
       cashInflow: inflow,
       cashOutflow: outflow,
     };
-  }, [allSales, allPurchases, allPayments, dateBounds, typeFilter]);
+  }, [allSales, allPurchases, allPayments, items, dateBounds, typeFilter]);
 
   const handleExportCSV = async () => {
     try {
@@ -411,7 +411,7 @@ export const TransactionHistoryScreen = ({ navigation }) => {
                           style={[styles.subItemName, del && styles.strikeRedLight]}
                           numberOfLines={1}
                         >
-                          {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                          {item.name} ({formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)})
                         </Text>
                         <Text style={[styles.subItemTotal, del && styles.strikeRedLight]}>
                           {formatCurrency(item.total)}

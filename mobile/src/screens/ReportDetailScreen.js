@@ -189,7 +189,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
           s.invoiceNo,
           formatDate(s.date),
           s.customerName,
-          { __html: formatItemsBreakdown(s.items).html },
+          { __html: formatItemsBreakdown(s.items, items).html },
           formatCurrency(Number(s.paidAmount || 0)),
           formatCurrency(s.balance),
           formatCurrency(s.total),
@@ -200,7 +200,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
           p.billNo,
           formatDate(p.date),
           p.supplierName,
-          { __html: formatItemsBreakdown(p.items).html },
+          { __html: formatItemsBreakdown(p.items, items).html },
           formatCurrency(Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0)),
           formatCurrency(p.balance),
           formatCurrency(p.total),
@@ -235,7 +235,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
             s.invoiceNo,
             s.date,
             s.customerName,
-            formatItemsBreakdown(s.items).text,
+            formatItemsBreakdown(s.items, items).text,
             s.total,
             Number(s.paidAmount || 0),
             s.balance,
@@ -250,7 +250,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
             p.billNo,
             p.date,
             p.supplierName,
-            formatItemsBreakdown(p.items).text,
+            formatItemsBreakdown(p.items, items).text,
             p.total,
             Number(p.paidAmount || 0) + Number(p.advanceAdjusted || 0),
             p.balance,
@@ -372,7 +372,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   <StatusBadge status={s.status} />
                 </View>
                 <Text style={styles.rowSub}>
-                  {formatDate(s.date)} • {formatItemsBreakdown(s.items).text}
+                  {formatDate(s.date)} • {formatItemsBreakdown(s.items, items).text}
                 </Text>
                 <View style={styles.rowBottom}>
                   <Text style={styles.rowMeta}>
@@ -432,7 +432,7 @@ export const ReportDetailScreen = ({ route, navigation }) => {
                   <StatusBadge status={p.status} />
                 </View>
                 <Text style={styles.rowSub}>
-                  {formatDate(p.date)} • {formatItemsBreakdown(p.items).text}
+                  {formatDate(p.date)} • {formatItemsBreakdown(p.items, items).text}
                 </Text>
                 <View style={styles.rowBottom}>
                   <Text style={styles.rowMeta}>

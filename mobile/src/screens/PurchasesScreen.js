@@ -21,7 +21,7 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatQtyUnit, resolveItemUnit } from '../utils/formatters';
 import { StatusBadge } from '../components/StatusBadge';
 
 export const PurchasesScreen = ({
@@ -30,7 +30,7 @@ export const PurchasesScreen = ({
   onEditPurchase,
   onRecordBillPayment,
 }) => {
-  const { purchases, payments, deletePurchase } = useApp();
+  const { purchases, items, payments, deletePurchase } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [expandedId, setExpandedId] = useState(null);
@@ -221,7 +221,7 @@ export const PurchasesScreen = ({
                   {(pur.items || []).map((item, idx) => (
                     <View key={idx} style={styles.expRow}>
                       <Text style={styles.expName} numberOfLines={1}>
-                        {item.name} ({item.qty} × {formatCurrency(item.rate)})
+                        {item.name} ({formatQtyUnit(item.qty, resolveItemUnit(item, items))} × {formatCurrency(item.rate)})
                       </Text>
                       <Text style={styles.expTotal}>{formatCurrency(item.total)}</Text>
                     </View>

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS items (
   unit TEXT DEFAULT 'pcs',
   purchase_rate NUMERIC(12,2) DEFAULT 0,
   sale_rate NUMERIC(12,2) DEFAULT 0,
-  stock_qty INTEGER DEFAULT 0,
+  stock_qty NUMERIC(12,2) DEFAULT 0,
   min_stock INTEGER DEFAULT 5,
   image_url TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW()
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   date TEXT NOT NULL,
   type TEXT NOT NULL,
   ref TEXT DEFAULT '',
-  delta INTEGER NOT NULL,
+  delta NUMERIC(12,2) NOT NULL,
   rate NUMERIC(12,2) DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

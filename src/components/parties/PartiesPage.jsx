@@ -19,8 +19,10 @@ import { useApp } from '../../context/AppContext';
 import {
   formatCurrency,
   formatDate,
+  formatQtyUnit,
   getTodayISO,
   compareNewestFirst,
+  resolveItemUnit,
 } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 import { Modal } from '../common/Modal';
@@ -362,7 +364,7 @@ export const PartiesPage = ({ kind = 'Customer', initialPartyId = null, onClearI
         kind: isCustomer ? 'Sale' : 'Purchase',
         title: `${isCustomer ? 'Sale' : 'Purchase'} • ${b.invoiceNo || b.billNo}`,
         sub: (b.items || [])
-          .map((i) => `${i.name} (${i.qty} × ${formatCurrency(i.rate)})`)
+          .map((i) => `${i.name} (${formatQtyUnit(i.qty, resolveItemUnit(i, items))} × ${formatCurrency(i.rate)})`)
           .join(', '),
         advAdj: Number(b.advanceAdjusted || 0),
         amount: b.total,
