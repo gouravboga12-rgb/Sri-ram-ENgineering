@@ -46,7 +46,7 @@
       "@react-native-community/datetimepicker"
     ],
     "extra": {
-      "apiBaseUrl": "https://sri-ram-e-ngineering.vercel.app/api",
+      "apiBaseUrl": "https://sri-ram-e-ngineering-psi.vercel.app/api",
       "cloudinaryCloudName": "iktgftqh",
       "cloudinaryUploadPreset": "sri_rama_products",
       "eas": {

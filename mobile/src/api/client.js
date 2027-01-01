@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 
 const API_BASE =
-  Constants.expoConfig?.extra?.apiBaseUrl || 'https://sri-ram-e-ngineering.vercel.app/api';
+  Constants.expoConfig?.extra?.apiBaseUrl || 'https://sri-ram-e-ngineering-psi.vercel.app/api';
 const TOKEN_KEY = 'srirama_auth_token';
 
 export const getAuthToken = async () => {

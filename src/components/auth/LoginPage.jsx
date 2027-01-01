@@ -6,14 +6,14 @@ import { BrandLogo } from '../common/BrandLogo';
 export const LoginPage = () => {
   const { login, requestPasswordOtp, resetPasswordWithOtp, businessProfile } = useApp();
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'verify'
-  const [username, setUsername] = useState('sreac2027@gmail.com');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const [resetIdentifier, setResetIdentifier] = useState('sreac2027@gmail.com');
+  const [resetIdentifier, setResetIdentifier] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -122,7 +122,7 @@ export const LoginPage = () => {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-navy/20 focus:border-brand-navy"
-                  placeholder="sreac2027@gmail.com or phone"
+                  placeholder="Enter username, email or phone"
                   required
                 />
               </div>
@@ -216,6 +216,7 @@ export const LoginPage = () => {
                 type="text"
                 value={resetIdentifier}
                 onChange={(e) => setResetIdentifier(e.target.value)}
+                placeholder="Enter username, email or phone"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-navy/20"
                 required
               />

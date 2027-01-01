@@ -514,9 +514,10 @@ app.post('/api/auth/change-password', authMiddleware, async (req, res) => {
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
-    const identifier = String(
-      req.body?.usernameOrEmail || process.env.SMTP_USER || 'sreac2027@gmail.com'
-    ).trim();
+    const identifier = String(req.body?.usernameOrEmail || '').trim();
+    if (!identifier) {
+      return res.status(400).json({ error: 'Please enter your admin email, username, or phone.' });
+    }
     const { rows } = await pool.query(
       `SELECT * FROM admin_users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1) OR phone = $1 LIMIT 1`,
       [identifier]
@@ -568,9 +569,10 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
 app.post('/api/auth/reset-password-otp', async (req, res) => {
   try {
-    const identifier = String(
-      req.body?.usernameOrEmail || process.env.SMTP_USER || 'sreac2027@gmail.com'
-    ).trim();
+    const identifier = String(req.body?.usernameOrEmail || '').trim();
+    if (!identifier) {
+      return res.status(400).json({ error: 'Please enter your admin email, username, or phone.' });
+    }
     const otp = String(req.body?.otp || '').trim();
     const newPassword = String(req.body?.newPassword || '');
 
