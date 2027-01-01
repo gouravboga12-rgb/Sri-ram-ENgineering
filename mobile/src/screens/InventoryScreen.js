@@ -49,7 +49,7 @@ export const InventoryScreen = ({ navigation }) => {
   const [form, setForm] = useState({
     sku: '',
     name: '',
-    brand: 'NESA',
+    brand: '',
     unit: 'pcs',
     purchaseRate: '',
     saleRate: '',
@@ -65,7 +65,7 @@ export const InventoryScreen = ({ navigation }) => {
         ? {
             sku: item.sku || '',
             name: item.name || '',
-            brand: item.brand || 'NESA',
+            brand: item.brand || '',
             unit: item.unit || 'pcs',
             purchaseRate: String(item.purchaseRate ?? ''),
             saleRate: String(item.saleRate ?? ''),
@@ -76,7 +76,7 @@ export const InventoryScreen = ({ navigation }) => {
         : {
             sku: '',
             name: '',
-            brand: 'NESA',
+            brand: '',
             unit: 'pcs',
             purchaseRate: '',
             saleRate: '',
@@ -129,6 +129,9 @@ export const InventoryScreen = ({ navigation }) => {
       await saveItem({
         ...(editing || {}),
         ...form,
+        sku: form.sku.trim(),
+        brand: form.brand.trim(),
+        name: form.name.trim(),
         purchaseRate: Number(form.purchaseRate) || 0,
         saleRate: Number(form.saleRate) || 0,
         stockQty: qty,
@@ -141,8 +144,8 @@ export const InventoryScreen = ({ navigation }) => {
   };
 
   const handleSave = () => {
-    if (!form.sku.trim() || !form.brand.trim() || !form.name.trim()) {
-      showToast('SKU, Brand and Product Name are required', 'error');
+    if (!form.name.trim()) {
+      showToast('Product Name is required', 'error');
       return;
     }
     const qty = Number(form.stockQty) || 0;
@@ -246,18 +249,22 @@ export const InventoryScreen = ({ navigation }) => {
 
             <View style={styles.row2}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>SKU / Code *</Text>
+                <Text style={styles.label}>SKU / Code (Optional)</Text>
                 <TextInput
                   value={form.sku}
                   onChangeText={(v) => setForm((f) => ({ ...f, sku: v }))}
+                  placeholder="Optional"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Brand *</Text>
+                <Text style={styles.label}>Brand (Optional)</Text>
                 <TextInput
                   value={form.brand}
                   onChangeText={(v) => setForm((f) => ({ ...f, brand: v }))}
+                  placeholder="Optional"
+                  placeholderTextColor={COLORS.textLight}
                   style={styles.input}
                 />
               </View>
@@ -268,6 +275,8 @@ export const InventoryScreen = ({ navigation }) => {
               <TextInput
                 value={form.name}
                 onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
+                placeholder="Enter product name"
+                placeholderTextColor={COLORS.textLight}
                 style={styles.input}
               />
             </View>
@@ -460,10 +469,12 @@ export const InventoryScreen = ({ navigation }) => {
 
                   <View style={{ flex: 1 }}>
                     <View style={styles.badgeRow}>
-                      <View style={styles.brandTag}>
-                        <Text style={styles.brandTagTxt}>{item.brand}</Text>
-                      </View>
-                      <Text style={styles.skuTxt}>{item.sku}</Text>
+                      {!!item.brand && (
+                        <View style={styles.brandTag}>
+                          <Text style={styles.brandTagTxt}>{item.brand}</Text>
+                        </View>
+                      )}
+                      {!!item.sku && <Text style={styles.skuTxt}>{item.sku}</Text>}
                       <View
                         style={[
                           styles.stockBadge,

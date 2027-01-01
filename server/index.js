@@ -787,14 +787,20 @@ app.delete('/api/suppliers/:id', authMiddleware, async (req, res) => {
 app.post('/api/items', authMiddleware, async (req, res) => {
   try {
     const it = req.body;
+    const cleanName = String(it.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Product name is required.' });
+    }
+    const cleanSku = String(it.sku || '').trim();
+    const cleanBrand = String(it.brand || '').trim();
     if (it.id) {
       const { rows } = await pool.query(
         `UPDATE items SET sku=$1, name=$2, brand=$3, unit=$4, purchase_rate=$5, sale_rate=$6, stock_qty=$7, min_stock=$8, image_url=$9
          WHERE id=$10 RETURNING *`,
         [
-          it.sku,
-          it.name,
-          it.brand || '',
+          cleanSku,
+          cleanName,
+          cleanBrand,
           it.unit || 'pcs',
           Number(it.purchaseRate) || 0,
           Number(it.saleRate) || 0,
@@ -812,9 +818,9 @@ app.post('/api/items', authMiddleware, async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [
         id,
-        it.sku || `SKU-${Date.now().toString().slice(-4)}`,
-        it.name,
-        it.brand || '',
+        cleanSku,
+        cleanName,
+        cleanBrand,
         it.unit || 'pcs',
         Number(it.purchaseRate) || 0,
         Number(it.saleRate) || 0,
