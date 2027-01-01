@@ -2,25 +2,41 @@ import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
+  TextInput,
+  Image,
   TouchableOpacity,
   ScrollView,
   Alert,
   StyleSheet,
 } from 'react-native';
-import { ArrowLeft, Download, FileSpreadsheet, Calendar, ExternalLink, User } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  Download,
+  FileSpreadsheet,
+  Calendar,
+  ExternalLink,
+  User,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Image as ImageIcon,
+} from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import {
+  buildInventoryReportData,
   computeTradingProfit,
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
+  formatQtyUnit,
   getTodayISO,
 } from '../utils/formatters';
 import { StatusBadge } from '../components/StatusBadge';
 import { DateField } from '../components/DateField';
 import {
   buildTableReportHtml,
+  downloadInventoryPdfViaBackend,
   exportCsvAndShare,
   exportHtmlToPdfAndShare,
 } from '../utils/mobileExport';
@@ -29,7 +45,17 @@ const DATE_MODES = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Sin
 
 export const ReportDetailScreen = ({ route, navigation }) => {
   const { reportType = 'Sales Report', initialPreset, initialCustomRange } = route.params || {};
-  const { sales, purchases, expenses, items, customers, suppliers, payments, showToast } = useApp();
+  const {
+    sales,
+    purchases,
+    expenses,
+    items,
+    stockMovements = [],
+    customers,
+    suppliers,
+    payments,
+    showToast,
+  } = useApp();
 
   const [dateMode, setDateMode] = useState(
     initialPreset === 'Today' ||
@@ -42,7 +68,18 @@ export const ReportDetailScreen = ({ route, navigation }) => {
   const [singleDate, setSingleDate] = useState(getTodayISO());
   const [fromDate, setFromDate] = useState(initialCustomRange?.start || `${getTodayISO().slice(0, 7)}-01`);
   const [toDate, setToDate] = useState(initialCustomRange?.end || getTodayISO());
+  const [moveFilter, setMoveFilter] = useState('moved');
+  const [invSearch, setInvSearch] = useState('');
+  const [expandedProdIds, setExpandedProdIds] = useState({});
   const [busyPdf, setBusyPdf] = useState(false);
+
+  const isInventory = reportType === 'Inventory Report';
+
+  const getPeriodLabel = () => {
+    if (dateMode === 'Single') return formatDate(singleDate);
+    if (dateMode === 'Custom') return `${formatDate(fromDate)} to ${formatDate(toDate)}`;
+    return dateMode;
+  };
 
   const dateBounds = useMemo(() => {
     const today = getTodayISO();
@@ -169,10 +206,51 @@ export const ReportDetailScreen = ({ route, navigation }) => {
       }
     : null;
 
+  const invReport = useMemo(
+    () =>
+      buildInventoryReportData({
+        items,
+        purchases,
+        sales,
+        stockMovements,
+        startDate: dateBounds.start,
+        endDate: dateBounds.end,
+      }),
+    [items, purchases, sales, stockMovements, dateBounds]
+  );
+
+  const filteredInvRows = useMemo(() => {
+    const q = invSearch.trim().toLowerCase();
+    return invReport.rows.filter((r) => {
+      if (
+        q &&
+        !(r.name || '').toLowerCase().includes(q) &&
+        !(r.brand || '').toLowerCase().includes(q) &&
+        !(r.sku || '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (moveFilter === 'moved') return r.inQty > 0 || r.outQty > 0;
+      if (moveFilter === 'in') return r.inQty > 0;
+      if (moveFilter === 'out') return r.outQty > 0;
+      return true;
+    });
+  }, [invReport.rows, invSearch, moveFilter]);
+
   const handleDownloadPdf = async () => {
     if (busyPdf) return;
     try {
       setBusyPdf(true);
+      if (isInventory) {
+        await downloadInventoryPdfViaBackend({
+          periodLabel: getPeriodLabel(),
+          rows: filteredInvRows,
+          flatLogs: invReport.flatLogs,
+          summary: invReport.summary,
+          filename: `Inventory_Report_${dateMode}.pdf`,
+        });
+        return;
+      }
       let headers = [];
       let rows = [];
       const cards = summaryStats
@@ -227,6 +305,26 @@ export const ReportDetailScreen = ({ route, navigation }) => {
 
   const handleExportExcel = async () => {
     try {
+      if (isInventory) {
+        await exportCsvAndShare(
+          `Inventory_Report_${dateMode}`,
+          ['Product', 'Brand', 'SKU', 'Unit', 'Stock In', 'In Value', 'Stock Out', 'Out Value', 'Net Change', 'Closing Stock', 'Movements'],
+          filteredInvRows.map((r) => [
+            r.name,
+            r.brand,
+            r.sku,
+            r.unit,
+            r.inQty,
+            r.inValue,
+            r.outQty,
+            r.outValue,
+            r.netChange,
+            r.stockQty,
+            (r.logs || []).map((l) => `${l.type} ${l.ref} ${l.party} (${l.qty} ${r.unit})`).join(' | '),
+          ])
+        );
+        return;
+      }
       if (isSales) {
         await exportCsvAndShare(
           `Sales_Report_${dateMode}`,
@@ -480,8 +578,188 @@ export const ReportDetailScreen = ({ route, navigation }) => {
           </View>
         )}
 
+        {/* Dedicated Inventory Report */}
+        {isInventory && (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <View style={[styles.invKpiCard, { backgroundColor: COLORS.blueSoftBg, borderColor: COLORS.blueSoftBorder }]}>
+                <Text style={styles.sumLbl}>Products Moved</Text>
+                <Text style={[styles.sumVal, { color: COLORS.navy }]}>
+                  {invReport.summary.movedCount} / {invReport.summary.totalProducts}
+                </Text>
+              </View>
+              <View style={[styles.invKpiCard, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
+                <Text style={styles.sumLbl}>Stock In ({invReport.summary.inItemCount})</Text>
+                <Text style={[styles.sumVal, { color: COLORS.greenDark }]}>
+                  {formatCurrency(invReport.summary.totalInValue)}
+                </Text>
+              </View>
+              <View style={[styles.invKpiCard, { backgroundColor: COLORS.roseSoftBg, borderColor: COLORS.roseSoftBorder }]}>
+                <Text style={styles.sumLbl}>Stock Out ({invReport.summary.outItemCount})</Text>
+                <Text style={[styles.sumVal, { color: COLORS.roseText }]}>
+                  {formatCurrency(invReport.summary.totalOutValue)}
+                </Text>
+              </View>
+              <View style={[styles.invKpiCard, { backgroundColor: '#F8FAFC', borderColor: COLORS.border }]}>
+                <Text style={styles.sumLbl}>Closing Value</Text>
+                <Text style={[styles.sumVal, { color: COLORS.text }]}>
+                  {formatCurrency(invReport.summary.closingStockValue)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {[
+                { key: 'moved', label: 'Moved Only' },
+                { key: 'all', label: 'All Products' },
+                { key: 'in', label: 'Stock In' },
+                { key: 'out', label: 'Stock Out' },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.key}
+                  onPress={() => setMoveFilter(opt.key)}
+                  style={[styles.mfPill, moveFilter === opt.key && styles.mfPillActive]}
+                >
+                  <Text style={[styles.mfTxt, moveFilter === opt.key && styles.mfTxtActive]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.invSearchWrap}>
+              <Search size={14} color={COLORS.textLight} />
+              <TextInput
+                value={invSearch}
+                onChangeText={setInvSearch}
+                placeholder="Search product..."
+                placeholderTextColor={COLORS.textLight}
+                style={styles.invSearchInput}
+              />
+            </View>
+
+            {filteredInvRows.map((row) => {
+              const low = Number(row.stockQty || 0) <= Number(row.minStock ?? 5);
+              const isExp = Boolean(expandedProdIds[row.id]);
+              return (
+                <View key={row.id} style={styles.invCard}>
+                  <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                    {row.imageUrl ? (
+                      <Image source={{ uri: row.imageUrl }} style={styles.invThumb} />
+                    ) : (
+                      <View style={styles.invThumbPlaceholder}>
+                        <ImageIcon size={20} color={COLORS.textLight} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <Text style={styles.invName} numberOfLines={2}>
+                          {row.name}
+                        </Text>
+                        <View
+                          style={[
+                            styles.invStockBadge,
+                            low
+                              ? { backgroundColor: COLORS.roseSoftBg, borderColor: COLORS.roseSoftBorder }
+                              : { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder },
+                          ]}
+                        >
+                          <Text style={[styles.invStockTxt, { color: low ? COLORS.roseText : COLORS.greenDark }]}>
+                            {formatQtyUnit(row.stockQty, row.unit)}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.invMeta}>
+                        {[row.brand, row.sku, row.unit ? `Unit: ${row.unit}` : '']
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <View style={[styles.invStatBox, { backgroundColor: COLORS.greenSoftBg, borderColor: COLORS.greenSoftBorder }]}>
+                      <Text style={styles.invStatLbl}>Stock In</Text>
+                      <Text style={[styles.invStatVal, { color: COLORS.greenDark }]}>
+                        {row.inQty > 0 ? `+${formatQtyUnit(row.inQty, row.unit)}` : '-'}
+                      </Text>
+                      {row.inQty > 0 && <Text style={styles.invStatSub}>{formatCurrency(row.inValue)}</Text>}
+                    </View>
+                    <View style={[styles.invStatBox, { backgroundColor: COLORS.roseSoftBg, borderColor: COLORS.roseSoftBorder }]}>
+                      <Text style={styles.invStatLbl}>Stock Out</Text>
+                      <Text style={[styles.invStatVal, { color: COLORS.roseText }]}>
+                        {row.outQty > 0 ? `-${formatQtyUnit(row.outQty, row.unit)}` : '-'}
+                      </Text>
+                      {row.outQty > 0 && <Text style={styles.invStatSub}>{formatCurrency(row.outValue)}</Text>}
+                    </View>
+                    <View style={[styles.invStatBox, { backgroundColor: '#F8FAFC', borderColor: COLORS.border }]}>
+                      <Text style={styles.invStatLbl}>Net</Text>
+                      <Text style={[styles.invStatVal, { color: row.netChange >= 0 ? COLORS.greenDark : COLORS.roseText }]}>
+                        {row.netChange >= 0 ? '+' : ''}
+                        {formatQtyUnit(row.netChange, row.unit)}
+                      </Text>
+                      <Text style={styles.invStatSub}>
+                        {row.logs.length} {row.logs.length === 1 ? 'entry' : 'entries'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {row.logs.length > 0 ? (
+                    <View>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setExpandedProdIds((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+                        }
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                      >
+                        {isExp ? (
+                          <ChevronUp size={14} color={COLORS.navy} />
+                        ) : (
+                          <ChevronDown size={14} color={COLORS.navy} />
+                        )}
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.navy }}>
+                          {isExp ? 'Hide' : 'Show'} Day Breakdown ({row.logs.length})
+                        </Text>
+                      </TouchableOpacity>
+                      {isExp && (
+                        <View style={styles.invLogsWrap}>
+                          {row.logs.map((l, lIdx) => (
+                            <View key={lIdx} style={styles.invLogRow}>
+                              <Text style={styles.invLogLeft} numberOfLines={1}>
+                                <Text style={{ fontWeight: '800', color: l.type === 'IN' ? COLORS.greenDark : COLORS.roseText }}>
+                                  {l.type}{' '}
+                                </Text>
+                                {formatDate(l.date)} • {l.ref} • {l.party}
+                              </Text>
+                              <Text style={[styles.invLogRight, { color: l.type === 'IN' ? COLORS.greenDark : COLORS.roseText }]}>
+                                {l.type === 'IN' ? '+' : '-'}
+                                {formatQtyUnit(l.qty, row.unit)}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 11, color: COLORS.textLight }}>
+                      No Stock In or Stock Out in this period.
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
+            {filteredInvRows.length === 0 && (
+              <View style={styles.listCard}>
+                <Text style={styles.emptyTxt}>
+                  No product movements in this filter. Tap "All Products" or pick another date.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
         {/* Other Report Types */}
-        {!isSales && !isPurchase && (
+        {!isSales && !isPurchase && !isInventory && (
           <View style={styles.listCard}>
             {buildRows().map((r, idx) =>
               r.partyKind ? (
@@ -649,4 +927,64 @@ const styles = StyleSheet.create({
   otherSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
   otherVal: { fontSize: 13, fontWeight: '800', color: COLORS.navy },
   emptyTxt: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 24 },
+  invKpiCard: {
+    width: '48.5%',
+    borderRadius: 11,
+    borderWidth: 1,
+    padding: 10,
+  },
+  mfPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#FFFFFF',
+  },
+  mfPillActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
+  mfTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+  mfTxtActive: { color: '#FFFFFF' },
+  invSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  invSearchInput: { flex: 1, fontSize: 12.5, color: COLORS.text, padding: 0 },
+  invCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 11,
+    gap: 8,
+  },
+  invThumb: { width: 46, height: 46, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border },
+  invThumbPlaceholder: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  invName: { flex: 1, fontSize: 12.5, fontWeight: '800', color: COLORS.navy },
+  invMeta: { fontSize: 10.5, color: COLORS.textMuted, marginTop: 2 },
+  invStockBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+  invStockTxt: { fontSize: 10, fontWeight: '800' },
+  invStatBox: { flex: 1, borderRadius: 8, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 5 },
+  invStatLbl: { fontSize: 9.5, fontWeight: '600', color: COLORS.textMuted },
+  invStatVal: { fontSize: 11.5, fontWeight: '800', marginTop: 1 },
+  invStatSub: { fontSize: 9.5, color: COLORS.textMuted, marginTop: 1 },
+  invLogsWrap: { marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9', gap: 4 },
+  invLogRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  invLogLeft: { flex: 1, fontSize: 10.5, color: COLORS.text },
+  invLogRight: { fontSize: 10.5, fontWeight: '800' },
 });

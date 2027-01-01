@@ -11,6 +11,7 @@ import {
   HandCoins,
   Users,
   Truck,
+  Boxes,
   ChevronRight,
   FileSpreadsheet,
   FileText,
@@ -18,6 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { COLORS } from '../theme/colors';
 import {
+  buildInventoryReportData,
   computeTradingProfit,
   formatCurrency,
   formatDate,
@@ -28,12 +30,13 @@ import {
 import { DateField } from '../components/DateField';
 import {
   buildTableReportHtml,
+  downloadInventoryPdfViaBackend,
   exportCsvAndShare,
   exportHtmlToPdfAndShare,
 } from '../utils/mobileExport';
 
 export const ReportsScreen = ({ navigation }) => {
-  const { sales, purchases, expenses, items, customers, suppliers } = useApp();
+  const { sales, purchases, expenses, items, stockMovements = [], customers, suppliers } = useApp();
   const todayStr = getTodayISO();
   const [preset, setPreset] = useState('This Month');
   const [customRange, setCustomRange] = useState({
@@ -171,7 +174,96 @@ export const ReportsScreen = ({ navigation }) => {
     }
   };
 
+  const getPresetBounds = () => {
+    const today = getTodayISO();
+    const ref = new Date(today + 'T00:00:00');
+    if (preset === 'Today') return { start: today, end: today };
+    if (preset === 'This Week') {
+      const w = new Date(ref);
+      w.setDate(ref.getDate() - 7);
+      return { start: w.toISOString().split('T')[0], end: today };
+    }
+    if (preset === 'This Month') return { start: `${today.slice(0, 7)}-01`, end: today };
+    if (preset === 'This Year') return { start: `${today.slice(0, 4)}-01-01`, end: today };
+    if (preset === 'Custom' && customRange?.start && customRange?.end) {
+      return { start: customRange.start, end: customRange.end };
+    }
+    return { start: '2000-01-01', end: '2099-12-31' };
+  };
+
+  const exportInventoryCsv = async () => {
+    try {
+      const bounds = getPresetBounds();
+      const inv = buildInventoryReportData({
+        items,
+        purchases,
+        sales,
+        stockMovements,
+        startDate: bounds.start,
+        endDate: bounds.end,
+      });
+      const moved = inv.rows.filter((r) => r.inQty > 0 || r.outQty > 0);
+      const outRows = moved.length > 0 ? moved : inv.rows;
+      await exportCsvAndShare(
+        `Inventory_Report_${preset.replace(/\s+/g, '_')}`,
+        ['Product', 'Brand', 'SKU', 'Unit', 'Stock In', 'In Value', 'Stock Out', 'Out Value', 'Net Change', 'Closing Stock', 'Movements'],
+        outRows.map((r) => [
+          r.name,
+          r.brand,
+          r.sku,
+          r.unit,
+          r.inQty,
+          r.inValue,
+          r.outQty,
+          r.outValue,
+          r.netChange,
+          r.stockQty,
+          (r.logs || []).map((l) => `${l.type} ${l.ref} ${l.party} (${l.qty} ${r.unit})`).join(' | '),
+        ])
+      );
+    } catch (err) {
+      Alert.alert('Export Error', err?.message || 'Could not export CSV');
+    }
+  };
+
+  const exportInventoryPdf = async () => {
+    if (exporting) return;
+    try {
+      setExporting(true);
+      const bounds = getPresetBounds();
+      const inv = buildInventoryReportData({
+        items,
+        purchases,
+        sales,
+        stockMovements,
+        startDate: bounds.start,
+        endDate: bounds.end,
+      });
+      const moved = inv.rows.filter((r) => r.inQty > 0 || r.outQty > 0);
+      const periodLabel = preset === 'Custom' ? `${customRange.start} to ${customRange.end}` : preset;
+      await downloadInventoryPdfViaBackend({
+        periodLabel,
+        rows: moved.length > 0 ? moved : inv.rows,
+        flatLogs: inv.flatLogs,
+        summary: inv.summary,
+        filename: `Inventory_Report_${preset.replace(/\s+/g, '_')}.pdf`,
+      });
+    } catch (err) {
+      Alert.alert('PDF Export Error', err?.message || 'Could not generate PDF');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const reportCards = [
+    {
+      title: 'Inventory Report',
+      desc: `${items.length} items • In, Out & stock`,
+      icon: Boxes,
+      bg: '#E6F7F5',
+      border: '#B2E3DC',
+      color: '#0F766E',
+    },
     {
       title: 'Sales Report',
       desc: 'Sales summary & items',
@@ -321,6 +413,7 @@ export const ReportsScreen = ({ navigation }) => {
         <Text style={styles.secTitle}>Quick Downloads</Text>
         <View style={styles.recBox}>
           {[
+            { name: 'Inventory Report', onPdf: exportInventoryPdf, onCsv: exportInventoryCsv },
             { name: 'Sales Report', onPdf: exportSalesPdf, onCsv: exportSalesCsv },
             { name: 'Purchase Report', onPdf: exportPurchasesPdf, onCsv: exportPurchasesCsv },
           ].map((r, idx) => (

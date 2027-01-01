@@ -8,6 +8,7 @@ import nodemailer from 'nodemailer';
 import { pool } from './db.js';
 import { initDatabase } from './initDb.js';
 import { generateInvoicePdfBase64 } from './invoicePdf.js';
+import { generateInventoryReportPdfBase64 } from './inventoryPdf.js';
 
 dotenv.config();
 
@@ -624,7 +625,7 @@ app.get('/api/bootstrap', authMiddleware, async (_req, res) => {
         pool.query('SELECT * FROM payments ORDER BY date DESC, created_at DESC'),
         pool.query('SELECT * FROM expenses ORDER BY date DESC, created_at DESC'),
         pool.query('SELECT * FROM account_entries ORDER BY date DESC, created_at DESC'),
-        pool.query('SELECT * FROM stock_movements ORDER BY date DESC, created_at DESC LIMIT 200'),
+        pool.query('SELECT * FROM stock_movements ORDER BY date DESC, created_at DESC LIMIT 2000'),
         pool.query('SELECT alert_key FROM dismissed_alerts ORDER BY dismissed_at DESC'),
       ]);
 
@@ -1801,6 +1802,41 @@ app.post('/api/export/invoice-pdf', authMiddleware, async (req, res) => {
     res.json({ ok: true, filename, base64 });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to generate invoice PDF' });
+  }
+});
+
+// --- Server-side Inventory Report PDF Generation (with Product Photos) ---
+app.post('/api/export/inventory-pdf', authMiddleware, async (req, res) => {
+  try {
+    const { periodLabel = 'All Dates', rows = [], flatLogs = [], summary = {} } = req.body || {};
+    const { rows: dbItems } = await pool.query('SELECT id, name, unit, image_url FROM items');
+    const byId = new Map();
+    const byName = new Map();
+    dbItems.forEach((r) => {
+      if (r.id) byId.set(r.id, r);
+      const key = String(r.name || '').trim().toLowerCase();
+      if (key) byName.set(key, r);
+    });
+    const enrichedRows = (Array.isArray(rows) ? rows : []).map((row) => {
+      const key = String(row?.name || '').trim().toLowerCase();
+      const match = byId.get(row?.id) || byName.get(key) || null;
+      return {
+        ...row,
+        unit: match ? String(match.unit || '').trim() || row.unit || '' : row.unit || '',
+        imageUrl: row.imageUrl || (match ? match.image_url || '' : ''),
+      };
+    });
+    const base64 = await generateInventoryReportPdfBase64({
+      periodLabel,
+      rows: enrichedRows,
+      flatLogs: Array.isArray(flatLogs) ? flatLogs : [],
+      summary,
+    });
+    const safePeriod = String(periodLabel || 'All').replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const filename = `Inventory_Report_${safePeriod}.pdf`;
+    res.json({ ok: true, filename, base64 });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to generate inventory report PDF' });
   }
 });
 

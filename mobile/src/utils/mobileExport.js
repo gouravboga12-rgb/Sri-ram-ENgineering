@@ -469,3 +469,132 @@ export function buildTableReportHtml({ title, subtitle, summaryCards = [], heade
   </body>
   </html>`;
 }
+
+/**
+ * Generates crisp A4 HTML fallback for Inventory Report (with product photo thumbnails).
+ */
+export function buildInventoryReportHtml({
+  periodLabel = 'All Dates',
+  rows = [],
+  flatLogs = [],
+  summary = {},
+}) {
+  const movedRows = rows.map((r, i) => {
+    const net = Math.round(((Number(r.inQty) || 0) - (Number(r.outQty) || 0)) * 100) / 100;
+    const u = String(r.unit || '').trim();
+    const imgHtml = r.imageUrl
+      ? `<img src="${escapeHtmlText(r.imageUrl)}" style="width:38px;height:38px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;" />`
+      : `<div style="width:38px;height:38px;border-radius:6px;border:1px solid #cbd5e1;background:#f1f5f9;color:#94a3b8;font-size:8px;display:flex;align-items:center;justify-content:center;">No Img</div>`;
+    const logsHtml = (r.logs || [])
+      .slice(0, 4)
+      .map(
+        (l) =>
+          `<div style="font-size:9.5px;color:${l.type === 'IN' ? '#266A15' : '#b91c1c'};margin-top:2px;">• ${l.type}: ${escapeHtmlText(l.ref)} ${escapeHtmlText(l.party)} (${l.type === 'IN' ? '+' : '-'}${escapeHtmlText(formatQtyUnit(l.qty, u))})</div>`
+      )
+      .join('');
+    return `
+      <tr>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;color:#64748b;">${i + 1}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${imgHtml}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;">
+          <div style="font-weight:700;color:#0f172a;">${escapeHtmlText(r.name)}</div>
+          <div style="font-size:10px;color:#64748b;">${escapeHtmlText([r.brand, r.sku].filter(Boolean).join(' • '))}</div>
+          ${logsHtml}
+        </td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;color:#266A15;font-weight:700;white-space:nowrap;">${Number(r.inQty) > 0 ? `+${escapeHtmlText(formatQtyUnit(r.inQty, u))}<div style="font-size:9.5px;color:#64748b;font-weight:400;">${escapeHtmlText(formatCurrency(r.inValue))}</div>` : '-'}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;color:#b91c1c;font-weight:700;white-space:nowrap;">${Number(r.outQty) > 0 ? `-${escapeHtmlText(formatQtyUnit(r.outQty, u))}<div style="font-size:9.5px;color:#64748b;font-weight:400;">${escapeHtmlText(formatCurrency(r.outValue))}</div>` : '-'}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:800;color:${net >= 0 ? '#266A15' : '#b91c1c'};white-space:nowrap;">${net >= 0 ? '+' : ''}${escapeHtmlText(formatQtyUnit(net, u))}</td>
+        <td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:800;color:#0B3C78;white-space:nowrap;">${escapeHtmlText(formatQtyUnit(r.stockQty, u))}</td>
+      </tr>`;
+  }).join('');
+
+  const logRows = (flatLogs || [])
+    .map((l) => {
+      const isIn = l.type === 'IN';
+      return `
+      <tr>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;white-space:nowrap;">${escapeHtmlText(formatDate(l.date))}</td>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;font-weight:700;color:${isIn ? '#266A15' : '#b91c1c'};">${isIn ? 'Stock In' : 'Stock Out'}</td>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;">${escapeHtmlText(l.ref)}${l.party ? ` • ${escapeHtmlText(l.party)}` : ''}</td>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;font-weight:600;">${escapeHtmlText(l.productName)}</td>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:700;color:${isIn ? '#266A15' : '#b91c1c'};white-space:nowrap;">${isIn ? '+' : '-'}${escapeHtmlText(formatQtyUnit(l.qty, l.unit))}</td>
+        <td style="padding:5px 6px;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:700;white-space:nowrap;">${escapeHtmlText(formatCurrency(l.amount))}</td>
+      </tr>`;
+    })
+    .join('');
+
+  return `<!DOCTYPE html>
+  <html><head><meta charset="utf-8" /><style>
+    body { font-family: Arial, sans-serif; padding: 20px; color: #0f172a; font-size: 11px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0B3C78; padding-bottom: 10px; margin-bottom: 12px; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo { height: 42px; width: auto; }
+    .badge { display: inline-block; background: #0B3C78; color: #fff; padding: 3px 9px; border-radius: 5px; font-weight: 800; font-size: 10px; }
+    .cards { display: flex; gap: 8px; margin-bottom: 14px; }
+    .card { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; padding: 7px 9px; }
+    .clbl { font-size: 9px; color: #64748b; font-weight: 700; }
+    .cval { font-size: 12.5px; color: #0B3C78; font-weight: 800; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    th { background: #f1f5f9; color: #334155; padding: 6px; text-align: left; font-size: 10px; border-bottom: 1px solid #cbd5e1; }
+    h2 { font-size: 11px; color: #0B3C78; text-transform: uppercase; margin: 12px 0 6px; }
+  </style></head>
+  <body>
+    <div class="top">
+      <div class="brand">
+        <img src="${LOGO_DATA_URI}" class="logo" alt="Logo" />
+        <div>
+          <div style="font-size:16px;font-weight:800;color:#0B3C78;">${escapeHtmlText(BUSINESS_PROFILE.storeName)}</div>
+          <div style="font-size:10px;color:#2E7D32;font-weight:700;">Prop: ${escapeHtmlText(BUSINESS_PROFILE.proprietor)}</div>
+          <div style="font-size:9.5px;color:#475569;">${escapeHtmlText(BUSINESS_PROFILE.phone)} • ${escapeHtmlText(BUSINESS_PROFILE.email)}</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <span class="badge">INVENTORY REPORT</span>
+        <div style="font-weight:700;margin-top:5px;">Period: ${escapeHtmlText(periodLabel)}</div>
+      </div>
+    </div>
+    <div class="cards">
+      <div class="card"><div class="clbl">Products Moved</div><div class="cval">${summary.movedCount ?? 0} / ${summary.totalProducts ?? rows.length}</div></div>
+      <div class="card"><div class="clbl">Stock In (Purchased)</div><div class="cval" style="color:#266A15;">${escapeHtmlText(formatCurrency(summary.totalInValue ?? 0))}</div></div>
+      <div class="card"><div class="clbl">Stock Out (Sold)</div><div class="cval" style="color:#b91c1c;">${escapeHtmlText(formatCurrency(summary.totalOutValue ?? 0))}</div></div>
+      <div class="card"><div class="clbl">Closing Stock Value</div><div class="cval">${escapeHtmlText(formatCurrency(summary.closingStockValue ?? 0))}</div></div>
+    </div>
+    <h2>Product Stock Movement (With Photos)</h2>
+    <table>
+      <thead><tr><th>#</th><th>Photo</th><th>Product &amp; Day Details</th><th style="text-align:right;">Stock In</th><th style="text-align:right;">Stock Out</th><th style="text-align:right;">Net</th><th style="text-align:right;">Closing</th></tr></thead>
+      <tbody>${movedRows || '<tr><td colspan="7" style="padding:12px;text-align:center;color:#64748b;">No movements in this period.</td></tr>'}</tbody>
+    </table>
+    ${logRows ? `<h2>Day-Wise In / Out Ledger</h2><table><thead><tr><th>Date</th><th>Type</th><th>Ref &amp; Party</th><th>Product</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${logRows}</tbody></table>` : ''}
+  </body></html>`;
+}
+
+/**
+ * Generates Inventory Report PDF (with product photos) on Vercel backend (open-source jsPDF),
+ * falling back to local HTML PDF if offline.
+ */
+export async function downloadInventoryPdfViaBackend({
+  periodLabel = 'All Dates',
+  rows = [],
+  flatLogs = [],
+  summary = {},
+  filename = 'Inventory_Report.pdf',
+}) {
+  const cleanName = sanitizeFilename(filename, '.pdf');
+  try {
+    const res = await apiRequest('/export/inventory-pdf', {
+      method: 'POST',
+      body: JSON.stringify({ periodLabel, rows, flatLogs, summary }),
+    });
+    if (!res?.base64) {
+      throw new Error('Empty PDF returned from server');
+    }
+    const pdfFile = new File(Paths.cache, cleanName);
+    pdfFile.create({ overwrite: true });
+    await pdfFile.write(res.base64, { encoding: 'base64' });
+    presentPdfActions(pdfFile, cleanName, null);
+    return pdfFile.uri;
+  } catch {
+    const html = buildInventoryReportHtml({ periodLabel, rows, flatLogs, summary });
+    return exportHtmlToPdfAndShare(html, cleanName);
+  }
+}

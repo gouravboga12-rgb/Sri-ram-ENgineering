@@ -188,3 +188,200 @@ export const computeTradingProfit = (salesList = [], itemsList = [], expensesLis
     inventoryValue,
   };
 };
+
+export const buildInventoryReportData = ({
+  items = [],
+  purchases = [],
+  sales = [],
+  stockMovements = [],
+  startDate = '2000-01-01',
+  endDate = '2099-12-31',
+} = {}) => {
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const inRange = (d) => Boolean(d) && d >= startDate && d <= endDate;
+  const map = new Map();
+  const byName = new Map();
+
+  (items || []).forEach((it) => {
+    const entry = {
+      id: it.id,
+      name: it.name || 'Item',
+      brand: it.brand || '',
+      sku: it.sku || '',
+      unit: String(it.unit || '').trim(),
+      imageUrl: it.imageUrl || '',
+      stockQty: round2(it.stockQty),
+      minStock: Number(it.minStock ?? 5),
+      purchaseRate: Number(it.purchaseRate) || 0,
+      saleRate: Number(it.saleRate) || 0,
+      inQty: 0,
+      inValue: 0,
+      outQty: 0,
+      outValue: 0,
+      netChange: 0,
+      logs: [],
+    };
+    map.set(it.id, entry);
+    const key = String(it.name || '').trim().toLowerCase();
+    if (key) byName.set(key, it.id);
+  });
+
+  const ensureEntry = (line) => {
+    if (line?.itemId && map.has(line.itemId)) return map.get(line.itemId);
+    const key = String(line?.name || '').trim().toLowerCase();
+    if (key && byName.has(key)) return map.get(byName.get(key));
+    const synthId = line?.itemId || `deleted-${key || Math.random()}`;
+    if (!map.has(synthId)) {
+      const entry = {
+        id: synthId,
+        name: line?.name || 'Item',
+        brand: '',
+        sku: '',
+        unit: String(line?.unit || '').trim(),
+        imageUrl: '',
+        stockQty: 0,
+        minStock: 0,
+        purchaseRate: Number(line?.rate) || 0,
+        saleRate: Number(line?.rate) || 0,
+        inQty: 0,
+        inValue: 0,
+        outQty: 0,
+        outValue: 0,
+        netChange: 0,
+        logs: [],
+      };
+      map.set(synthId, entry);
+      if (key) byName.set(key, synthId);
+    }
+    return map.get(synthId);
+  };
+
+  (purchases || []).forEach((p) => {
+    if (p?.isDeleted || !inRange(p?.date)) return;
+    (p.items || []).forEach((line) => {
+      const qty = Number(line?.qty) || 0;
+      if (qty <= 0) return;
+      const rate = Number(line?.rate) || 0;
+      const amount = Number(line?.total) || qty * rate;
+      const entry = ensureEntry(line);
+      entry.inQty = round2(entry.inQty + qty);
+      entry.inValue = round2(entry.inValue + amount);
+      entry.logs.push({
+        date: p.date,
+        type: 'IN',
+        ref: p.billNo || 'Purchase',
+        party: p.supplierName || 'Supplier',
+        productName: entry.name,
+        qty,
+        unit: entry.unit,
+        rate,
+        amount: round2(amount),
+      });
+    });
+  });
+
+  (sales || []).forEach((s) => {
+    if (s?.isDeleted || !inRange(s?.date)) return;
+    (s.items || []).forEach((line) => {
+      const qty = Number(line?.qty) || 0;
+      if (qty <= 0) return;
+      const rate = Number(line?.rate) || 0;
+      const amount = Number(line?.total) || qty * rate;
+      const entry = ensureEntry(line);
+      entry.outQty = round2(entry.outQty + qty);
+      entry.outValue = round2(entry.outValue + amount);
+      entry.logs.push({
+        date: s.date,
+        type: 'OUT',
+        ref: s.invoiceNo || 'Sale',
+        party: s.customerName || 'Customer',
+        productName: entry.name,
+        qty,
+        unit: entry.unit,
+        rate,
+        amount: round2(amount),
+      });
+    });
+  });
+
+  // Include manual stock adjustments (exclude Purchase/Sale/Deleted bill movements to avoid double-counting)
+  (stockMovements || []).forEach((m) => {
+    if (!inRange(m?.date)) return;
+    const t = String(m?.type || '').toLowerCase();
+    if (t.startsWith('purchase') || t.startsWith('sale') || t.includes('deleted')) return;
+    const delta = Number(m?.delta) || 0;
+    if (delta === 0) return;
+    const entry = ensureEntry({ itemId: m.itemId, name: m.itemName, rate: m.rate });
+    const qty = Math.abs(delta);
+    const rate = Number(m.rate) || entry.purchaseRate || 0;
+    const amount = round2(qty * rate);
+    if (delta > 0) {
+      entry.inQty = round2(entry.inQty + qty);
+      entry.inValue = round2(entry.inValue + amount);
+      entry.logs.push({
+        date: m.date,
+        type: 'IN',
+        ref: m.ref || 'Manual',
+        party: m.type || 'Stock In Adjustment',
+        productName: entry.name,
+        qty,
+        unit: entry.unit,
+        rate,
+        amount,
+      });
+    } else {
+      entry.outQty = round2(entry.outQty + qty);
+      entry.outValue = round2(entry.outValue + amount);
+      entry.logs.push({
+        date: m.date,
+        type: 'OUT',
+        ref: m.ref || 'Manual',
+        party: m.type || 'Stock Out Adjustment',
+        productName: entry.name,
+        qty,
+        unit: entry.unit,
+        rate,
+        amount,
+      });
+    }
+  });
+
+  const rows = [...map.values()].map((e) => {
+    e.netChange = round2(e.inQty - e.outQty);
+    e.logs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return e;
+  });
+
+  rows.sort((a, b) => {
+    const aAct = a.inQty + a.outQty;
+    const bAct = b.inQty + b.outQty;
+    if ((aAct > 0) !== (bAct > 0)) return bAct > 0 ? 1 : -1;
+    if (bAct !== aAct) return bAct - aAct;
+    return String(a.name).localeCompare(String(b.name));
+  });
+
+  const flatLogs = rows
+    .flatMap((r) => r.logs)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  const closingStockValue = round2(
+    (items || []).reduce(
+      (sum, it) => sum + Math.max(0, Number(it?.stockQty) || 0) * (Number(it?.purchaseRate) || 0),
+      0
+    )
+  );
+
+  return {
+    rows,
+    flatLogs,
+    summary: {
+      totalProducts: (items || []).length,
+      movedCount: rows.filter((r) => r.inQty > 0 || r.outQty > 0).length,
+      inItemCount: rows.filter((r) => r.inQty > 0).length,
+      outItemCount: rows.filter((r) => r.outQty > 0).length,
+      totalInValue: round2(rows.reduce((s, r) => s + r.inValue, 0)),
+      totalOutValue: round2(rows.reduce((s, r) => s + r.outValue, 0)),
+      closingStockValue,
+    },
+  };
+};

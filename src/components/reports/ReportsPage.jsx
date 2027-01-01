@@ -10,13 +10,21 @@ import {
   HandCoins,
   Users,
   Truck,
+  Boxes,
   ChevronRight,
   FileSpreadsheet,
   FileText,
   Check,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { computeTradingProfit, formatCurrency, isWithinDatePreset } from '../../utils/formatters';
+import { apiRequest } from '../../utils/api';
+import {
+  buildInventoryReportData,
+  computeTradingProfit,
+  formatCurrency,
+  getTodayISO,
+  isWithinDatePreset,
+} from '../../utils/formatters';
 import { downloadCSV, printCurrentView } from '../../utils/exportUtils';
 import { ReportDetailPage } from './ReportDetailPage';
 
@@ -26,7 +34,17 @@ export const ReportsPage = ({
   onOpenCustomerProfile,
   onOpenSupplierProfile,
 }) => {
-  const { sales, purchases, expenses, items, customers, suppliers, payments, showToast } = useApp();
+  const {
+    sales,
+    purchases,
+    expenses,
+    items,
+    stockMovements = [],
+    customers,
+    suppliers,
+    payments,
+    showToast,
+  } = useApp();
   const [preset, setPreset] = useState('This Month');
   const [customRange, setCustomRange] = useState({ start: '2026-12-01', end: '2026-12-31' });
   const [activeReport, setActiveReport] = useState(null);
@@ -107,7 +125,103 @@ export const ReportsPage = ({
     showToast('Profit & Loss Report exported');
   };
 
+  const getPresetBounds = () => {
+    const today = getTodayISO();
+    const ref = new Date(today + 'T00:00:00');
+    if (preset === 'Today') return { start: today, end: today };
+    if (preset === 'This Week') {
+      const w = new Date(ref);
+      w.setDate(ref.getDate() - 7);
+      return { start: w.toISOString().split('T')[0], end: today };
+    }
+    if (preset === 'This Month') return { start: `${today.slice(0, 7)}-01`, end: today };
+    if (preset === 'This Year') return { start: `${today.slice(0, 4)}-01-01`, end: today };
+    if (preset === 'Custom' && customRange?.start && customRange?.end) {
+      return { start: customRange.start, end: customRange.end };
+    }
+    return { start: '2000-01-01', end: '2099-12-31' };
+  };
+
+  const exportInventoryCSV = () => {
+    const bounds = getPresetBounds();
+    const inv = buildInventoryReportData({
+      items,
+      purchases,
+      sales,
+      stockMovements,
+      startDate: bounds.start,
+      endDate: bounds.end,
+    });
+    const moved = inv.rows.filter((r) => r.inQty > 0 || r.outQty > 0);
+    const outRows = moved.length > 0 ? moved : inv.rows;
+    downloadCSV(
+      `Inventory_Report_${preset.replace(/\s+/g, '_')}`,
+      ['Product', 'Brand', 'SKU', 'Unit', 'Stock In', 'In Value', 'Stock Out', 'Out Value', 'Net Change', 'Closing Stock', 'Movements'],
+      outRows.map((r) => [
+        r.name,
+        r.brand,
+        r.sku,
+        r.unit,
+        r.inQty,
+        r.inValue,
+        r.outQty,
+        r.outValue,
+        r.netChange,
+        r.stockQty,
+        (r.logs || []).map((l) => `${l.type} ${l.ref} ${l.party} (${l.qty} ${r.unit})`).join(' | '),
+      ])
+    );
+    showToast('Inventory Report exported as Excel/CSV');
+  };
+
+  const exportInventoryPDF = async () => {
+    try {
+      const bounds = getPresetBounds();
+      const inv = buildInventoryReportData({
+        items,
+        purchases,
+        sales,
+        stockMovements,
+        startDate: bounds.start,
+        endDate: bounds.end,
+      });
+      const moved = inv.rows.filter((r) => r.inQty > 0 || r.outQty > 0);
+      const res = await apiRequest('/export/inventory-pdf', {
+        method: 'POST',
+        body: JSON.stringify({
+          periodLabel: preset === 'Custom' ? `${customRange.start} to ${customRange.end}` : preset,
+          rows: moved.length > 0 ? moved : inv.rows,
+          flatLogs: inv.flatLogs,
+          summary: inv.summary,
+        }),
+      });
+      const byteChars = atob(res.base64);
+      const byteNumbers = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i += 1) byteNumbers[i] = byteChars.charCodeAt(i);
+      const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.filename || `Inventory_Report_${preset.replace(/\s+/g, '_')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Inventory Report PDF downloaded');
+    } catch (err) {
+      showToast(err.message || 'Inventory PDF download failed', 'error');
+    }
+  };
+
   const reportCards = [
+    {
+      title: 'Inventory Report',
+      desc: `${items.length} items • In, Out & stock`,
+      icon: Boxes,
+      bg: 'bg-[#E6F7F5] border-[#B2E3DC]',
+      iconColor: 'text-teal-700',
+      action: () => setActiveReport('Inventory Report'),
+    },
     {
       title: 'Sales Report',
       desc: 'Sales summary, items & payments',
@@ -159,6 +273,7 @@ export const ReportsPage = ({
   ];
 
   const recentReports = [
+    { name: 'Inventory Report', onPdf: exportInventoryPDF, onExcel: exportInventoryCSV },
     { name: 'Profit & Loss Report', onExcel: exportPLCSV },
     { name: 'Sales Report', onExcel: exportSalesCSV },
     { name: 'Purchase Report', onExcel: exportPurchasesCSV },
@@ -174,6 +289,7 @@ export const ReportsPage = ({
         purchases={purchases}
         expenses={expenses}
         items={items}
+        stockMovements={stockMovements}
         customers={customers}
         suppliers={suppliers}
         payments={payments}
@@ -321,7 +437,7 @@ export const ReportsPage = ({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => printCurrentView(rep.name)}
+                  onClick={() => (rep.onPdf ? rep.onPdf() : printCurrentView(rep.name))}
                   className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-bold flex items-center gap-1"
                 >
                   <Download className="w-3 h-3" />

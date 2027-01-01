@@ -1,10 +1,26 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { ArrowLeft, Download, FileSpreadsheet, Calendar, Receipt, User, Truck, ChevronRight } from 'lucide-react';
 import {
+  ArrowLeft,
+  Download,
+  FileSpreadsheet,
+  Calendar,
+  Receipt,
+  User,
+  Truck,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Image as ImageIcon,
+  Search,
+} from 'lucide-react';
+import { apiRequest } from '../../utils/api';
+import {
+  buildInventoryReportData,
   computeTradingProfit,
   formatCurrency,
   formatDate,
   formatItemsBreakdown,
+  formatQtyUnit,
   getTodayISO,
 } from '../../utils/formatters';
 import { downloadCSV, exportElementToPdf } from '../../utils/exportUtils';
@@ -18,6 +34,7 @@ export const ReportDetailPage = ({
   purchases,
   expenses,
   items = [],
+  stockMovements = [],
   customers,
   suppliers,
   payments,
@@ -39,13 +56,50 @@ export const ReportDetailPage = ({
   const [singleDate, setSingleDate] = useState(getTodayISO());
   const [fromDate, setFromDate] = useState(initialCustomRange?.start || '2026-12-01');
   const [toDate, setToDate] = useState(initialCustomRange?.end || getTodayISO());
+  const [moveFilter, setMoveFilter] = useState('moved');
+  const [invSearch, setInvSearch] = useState('');
+  const [expandedProdIds, setExpandedProdIds] = useState({});
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const reportRef = useRef(null);
 
+  const isInventory = reportType === 'Inventory Report';
+
+  const getPeriodLabel = () => {
+    if (dateMode === 'Single') return formatDate(singleDate);
+    if (dateMode === 'Custom') return `${formatDate(fromDate)} to ${formatDate(toDate)}`;
+    return dateMode;
+  };
+
   const handleDownloadPdf = async () => {
-    if (!reportRef.current || downloadingPdf) return;
+    if (downloadingPdf) return;
     try {
       setDownloadingPdf(true);
+      if (isInventory) {
+        const res = await apiRequest('/export/inventory-pdf', {
+          method: 'POST',
+          body: JSON.stringify({
+            periodLabel: getPeriodLabel(),
+            rows: filteredInvRows,
+            flatLogs: invReport.flatLogs,
+            summary: invReport.summary,
+          }),
+        });
+        const byteChars = atob(res.base64);
+        const byteNumbers = new Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i += 1) byteNumbers[i] = byteChars.charCodeAt(i);
+        const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename || `Inventory_Report_${dateMode}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        onShowToast?.('Inventory Report PDF downloaded (with photos)');
+        return;
+      }
+      if (!reportRef.current) return;
       await exportElementToPdf({
         element: reportRef.current,
         filename: `${reportType.replace(/\s+/g, '_')}_${dateMode}.pdf`,
@@ -99,7 +153,59 @@ export const ReportDetailPage = ({
     [payments, dateBounds]
   );
 
+  const invReport = useMemo(
+    () =>
+      buildInventoryReportData({
+        items,
+        purchases,
+        sales,
+        stockMovements,
+        startDate: dateBounds.start,
+        endDate: dateBounds.end,
+      }),
+    [items, purchases, sales, stockMovements, dateBounds]
+  );
+
+  const filteredInvRows = useMemo(() => {
+    const q = invSearch.trim().toLowerCase();
+    return invReport.rows.filter((r) => {
+      if (
+        q &&
+        !(r.name || '').toLowerCase().includes(q) &&
+        !(r.brand || '').toLowerCase().includes(q) &&
+        !(r.sku || '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (moveFilter === 'moved') return r.inQty > 0 || r.outQty > 0;
+      if (moveFilter === 'in') return r.inQty > 0;
+      if (moveFilter === 'out') return r.outQty > 0;
+      return true;
+    });
+  }, [invReport.rows, invSearch, moveFilter]);
+
   const handleExportExcel = () => {
+    if (isInventory) {
+      downloadCSV(
+        `Inventory_Report_${dateMode}`,
+        ['Product', 'Brand', 'SKU', 'Unit', 'Stock In', 'In Value', 'Stock Out', 'Out Value', 'Net Change', 'Closing Stock', 'Movements'],
+        filteredInvRows.map((r) => [
+          r.name,
+          r.brand,
+          r.sku,
+          r.unit,
+          r.inQty,
+          r.inValue,
+          r.outQty,
+          r.outValue,
+          r.netChange,
+          r.stockQty,
+          (r.logs || []).map((l) => `${l.type} ${l.ref} ${l.party} (${l.qty} ${r.unit})`).join(' | '),
+        ])
+      );
+      onShowToast?.('Inventory Report exported as Excel/CSV');
+      return;
+    }
     if (reportType === 'Sales Report') {
       downloadCSV(
         `Sales_Report_${dateMode}`,
@@ -446,8 +552,230 @@ export const ReportDetailPage = ({
         </div>
       )}
 
+      {/* Dedicated Inventory Report View */}
+      {isInventory && (
+        <div className="space-y-3 print-area">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="p-2.5 rounded-xl bg-[#E8F2FC] border border-[#C6DCF4]">
+              <p className="text-[10px] font-semibold text-slate-600">Products Moved</p>
+              <p className="text-sm font-extrabold text-brand-navy tabular-nums">
+                {invReport.summary.movedCount}{' '}
+                <span className="text-[11px] font-semibold text-slate-500">
+                  / {invReport.summary.totalProducts}
+                </span>
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#EAF6E6] border border-[#CBE7C3]">
+              <p className="text-[10px] font-semibold text-slate-600">
+                Stock In ({invReport.summary.inItemCount} items)
+              </p>
+              <p className="text-sm font-extrabold text-[#266A15] tabular-nums">
+                {formatCurrency(invReport.summary.totalInValue)}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#FDECEC] border border-[#F5C6C6]">
+              <p className="text-[10px] font-semibold text-slate-600">
+                Stock Out ({invReport.summary.outItemCount} items)
+              </p>
+              <p className="text-sm font-extrabold text-rose-700 tabular-nums">
+                {formatCurrency(invReport.summary.totalOutValue)}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <p className="text-[10px] font-semibold text-slate-600">Closing Stock Value</p>
+              <p className="text-sm font-extrabold text-slate-900 tabular-nums">
+                {formatCurrency(invReport.summary.closingStockValue)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: 'moved', label: 'Moved Only' },
+                { key: 'all', label: 'All Products' },
+                { key: 'in', label: 'Stock In' },
+                { key: 'out', label: 'Stock Out' },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  onClick={() => setMoveFilter(opt.key)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                    moveFilter === opt.key
+                      ? 'bg-brand-navy text-white border-brand-navy'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-52">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={invSearch}
+                onChange={(e) => setInvSearch(e.target.value)}
+                placeholder="Search product..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-full border border-slate-200 bg-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {filteredInvRows.map((row) => {
+              const low = Number(row.stockQty || 0) <= Number(row.minStock ?? 5);
+              const isExp = Boolean(expandedProdIds[row.id]);
+              return (
+                <div
+                  key={row.id}
+                  className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5"
+                >
+                  <div className="flex items-start gap-3">
+                    {row.imageUrl ? (
+                      <img
+                        src={row.imageUrl}
+                        alt={row.name}
+                        className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs sm:text-sm font-extrabold text-brand-navy truncate">
+                          {row.name}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 border tabular-nums ${
+                            low
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-emerald-50 text-[#266A15] border-emerald-200'
+                          }`}
+                        >
+                          Stock: {formatQtyUnit(row.stockQty, row.unit)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {[row.brand, row.sku, row.unit ? `Unit: ${row.unit}` : '']
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="rounded-lg bg-[#EAF6E6]/70 border border-[#CBE7C3] px-2.5 py-1.5">
+                      <p className="text-[10px] font-semibold text-slate-600">Stock In</p>
+                      <p className="font-extrabold text-[#266A15] tabular-nums">
+                        {row.inQty > 0 ? `+${formatQtyUnit(row.inQty, row.unit)}` : '-'}
+                      </p>
+                      {row.inQty > 0 && (
+                        <p className="text-[10px] text-slate-500 tabular-nums">
+                          {formatCurrency(row.inValue)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-lg bg-[#FDECEC]/70 border border-[#F5C6C6] px-2.5 py-1.5">
+                      <p className="text-[10px] font-semibold text-slate-600">Stock Out</p>
+                      <p className="font-extrabold text-rose-700 tabular-nums">
+                        {row.outQty > 0 ? `-${formatQtyUnit(row.outQty, row.unit)}` : '-'}
+                      </p>
+                      {row.outQty > 0 && (
+                        <p className="text-[10px] text-slate-500 tabular-nums">
+                          {formatCurrency(row.outValue)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+                      <p className="text-[10px] font-semibold text-slate-600">Net Change</p>
+                      <p
+                        className={`font-extrabold tabular-nums ${
+                          row.netChange >= 0 ? 'text-[#266A15]' : 'text-rose-700'
+                        }`}
+                      >
+                        {row.netChange >= 0 ? '+' : ''}
+                        {formatQtyUnit(row.netChange, row.unit)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        {row.logs.length} {row.logs.length === 1 ? 'entry' : 'entries'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {row.logs.length > 0 ? (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedProdIds((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+                        }
+                        className="text-[11px] font-bold text-brand-navy hover:underline flex items-center gap-1"
+                      >
+                        {isExp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        {isExp ? 'Hide' : 'Show'} Day Breakdown ({row.logs.length})
+                      </button>
+                      {isExp && (
+                        <div className="mt-2 pt-2 border-t border-slate-100 space-y-1">
+                          {row.logs.map((l, lIdx) => (
+                            <div
+                              key={lIdx}
+                              className="flex items-center justify-between gap-2 text-[11px]"
+                            >
+                              <span className="truncate text-slate-700">
+                                <span
+                                  className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold mr-1.5 ${
+                                    l.type === 'IN'
+                                      ? 'bg-emerald-50 text-[#266A15]'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {l.type}
+                                </span>
+                                {formatDate(l.date)} • {l.ref} • {l.party}
+                              </span>
+                              <span
+                                className={`font-bold tabular-nums shrink-0 ${
+                                  l.type === 'IN' ? 'text-[#266A15]' : 'text-rose-700'
+                                }`}
+                              >
+                                {l.type === 'IN' ? '+' : '-'}
+                                {formatQtyUnit(l.qty, row.unit)} ({formatCurrency(l.amount)})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      No Stock In or Stock Out in this period.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            {filteredInvRows.length === 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 py-8 text-center text-xs text-slate-500">
+                No product movements match this filter. Try switching to{' '}
+                <button
+                  type="button"
+                  onClick={() => setMoveFilter('all')}
+                  className="text-brand-navy font-bold underline"
+                >
+                  All Products
+                </button>{' '}
+                or another date.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Other Report Types */}
-      {!isSales && !isPurchase && (
+      {!isSales && !isPurchase && !isInventory && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100 print-area">
           {buildRows().map((r) => {
             const Wrapper = r.onClick ? 'button' : 'div';
